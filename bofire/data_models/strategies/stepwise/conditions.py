@@ -3,7 +3,7 @@ from typing import Annotated, Any, Literal, Protocol
 
 import numpy as np
 import pandas as pd
-from pydantic import Field, PositiveFloat, PositiveInt, field_validator, model_validator
+from pydantic import Field, PositiveFloat, PositiveInt, field_validator
 
 from bofire.data_models.base import BaseModel
 from bofire.data_models.domain.api import Domain
@@ -50,6 +50,13 @@ class EvaluateableCondition:
         strategy itself (e.g. whether it is finished) inspect ``strategy``.
         """
         pass
+
+    def validate_domain(self, domain: Domain) -> None:
+        """Raises a ``ValueError`` if the condition cannot be evaluated on ``domain``.
+
+        Called by the ``StepwiseStrategy`` on construction. Conditions that do
+        not depend on the domain accept every domain.
+        """
 
 
 class Condition(BaseModel):
@@ -209,7 +216,7 @@ class DistinguishableParameters(BaseModel):
     )
 
 
-class SufficientDistinguishableValues(SingleCondition, EvaluateableCondition):
+class DistinguishableValuesCondition(SingleCondition, EvaluateableCondition):
     """Keeps the step active until features show enough distinguishable values.
 
     For every listed feature, the largest number of its observed values that are
@@ -218,40 +225,32 @@ class SufficientDistinguishableValues(SingleCondition, EvaluateableCondition):
     feature, e.g., to keep exploring until the inputs are spread out or a model
     has something other than noise around a single level to learn from.
 
-    Numerical and categorical inputs as well as continuous and categorical
-    outputs can be listed. For outputs, only valid values are used; repeated
-    measurements of a continuous output at the same input point are replaced by
-    their median first, so that replicates count only once and a single outlier
-    among them does not shift the value.
+    Inputs and outputs can be listed alike. Every non-missing value in the
+    experiments counts, including replicates and outputs marked as invalid.
 
     Examples:
-        >>> SufficientDistinguishableValues(
-        ...     inputs=[
+        >>> DistinguishableValuesCondition(
+        ...     features=[
         ...         DistinguishableParameters(
         ...             key="temperature", threshold=5.0, n_different_elements=4
-        ...         )
-        ...     ],
-        ...     outputs=[
+        ...         ),
         ...         DistinguishableParameters(
         ...             key="yield", threshold=0.5, n_different_elements=3
-        ...         )
-        ...     ],
+        ...         ),
+        ...     ]
         ... )
     """
 
-    type: Literal["SufficientDistinguishableValues"] = "SufficientDistinguishableValues"
-    inputs: list[DistinguishableParameters] = Field(
-        default=[], description="Inputs whose values are checked."
-    )
-    outputs: list[DistinguishableParameters] = Field(
-        default=[], description="Outputs whose values are checked."
+    type: Literal["DistinguishableValuesCondition"] = "DistinguishableValuesCondition"
+    features: list[DistinguishableParameters] = Field(
+        min_length=1, description="Input or output features whose values are checked."
     )
 
-    @model_validator(mode="after")
-    def validate_not_empty(self):
-        if not self.inputs and not self.outputs:
-            raise ValueError("At least one input or output must be listed.")
-        return self
+    def validate_domain(self, domain: Domain) -> None:
+        all_keys = domain.inputs.get_keys() + domain.outputs.get_keys()
+        missing_keys = [f.key for f in self.features if f.key not in all_keys]
+        if len(missing_keys) > 0:
+            raise ValueError(f"{missing_keys} missing from the domain")
 
     def evaluate(
         self,
@@ -261,25 +260,14 @@ class SufficientDistinguishableValues(SingleCondition, EvaluateableCondition):
     ) -> bool:
         if experiments is None:
             return True
-        for params in self.inputs:
+        features = domain.inputs + domain.outputs
+        for params in self.features:
             values = experiments[params.key]
-            if isinstance(domain.inputs.get_by_key(params.key), CategoricalInput):
+            if isinstance(
+                features.get_by_key(params.key), (CategoricalInput, CategoricalOutput)
+            ):
                 n_distinguishable = values.nunique()
             else:
-                n_distinguishable = _n_distinguishable(
-                    values.to_numpy(dtype=float), params.threshold
-                )
-            if n_distinguishable < params.n_different_elements:
-                return True
-        input_keys = domain.inputs.get_keys()
-        for params in self.outputs:
-            valid = domain.outputs.preprocess_experiments_one_valid_output(
-                params.key, experiments
-            )
-            if isinstance(domain.outputs.get_by_key(params.key), CategoricalOutput):
-                n_distinguishable = valid[params.key].nunique()
-            else:
-                values = valid.groupby(input_keys, sort=False)[params.key].median()
                 n_distinguishable = _n_distinguishable(
                     values.to_numpy(dtype=float), params.threshold
                 )
@@ -295,6 +283,7 @@ class CombiCondition(Condition, EvaluateableCondition):
             tagged_union(
                 NumberOfExperimentsCondition,
                 "CombiCondition",
+                DistinguishableValuesCondition,
                 AlwaysTrueCondition,
             )
         ],
@@ -310,6 +299,10 @@ class CombiCondition(Condition, EvaluateableCondition):
                 "Number of required conditions larger than number of conditions.",
             )
         return v
+
+    def validate_domain(self, domain: Domain) -> None:
+        for c in self.conditions:
+            c.validate_domain(domain)
 
     def evaluate(
         self,
@@ -332,5 +325,5 @@ AnyCondition = tagged_union(
     AlwaysTrueCondition,
     FeasibleExperimentCondition,
     StrategyHasConvergedCondition,
-    SufficientDistinguishableValues,
+    DistinguishableValuesCondition,
 )

@@ -157,12 +157,13 @@ def _sufficient_domain():
 
 
 def _sufficient_condition(key, threshold, n_required):
-    params = data_models.DistinguishableParameters(
-        key=key, threshold=threshold, n_different_elements=n_required
+    return data_models.DistinguishableValuesCondition(
+        features=[
+            data_models.DistinguishableParameters(
+                key=key, threshold=threshold, n_different_elements=n_required
+            )
+        ]
     )
-    if key in ("x", "c"):
-        return data_models.SufficientDistinguishableValues(inputs=[params])
-    return data_models.SufficientDistinguishableValues(outputs=[params])
 
 
 def _sufficient_experiments(x, y1, y2=None, c=None, co=None, valid_co=None):
@@ -186,20 +187,16 @@ def _sufficient_experiments(x, y1, y2=None, c=None, co=None, valid_co=None):
         # 0 and 1.2 are 1 apart although every neighbouring gap is < 1
         ("y1", [0, 1, 2], [0, 0.6, 1.2], 2, False),
         ("y1", [0, 1, 2], [0, 0.6, 1.2], 3, True),
-        # replicates spread over the threshold are combined and count once
-        ("y1", [0, 0, 0], [0, 1, 2], 1, False),
-        ("y1", [0, 0, 0], [0, 1, 2], 2, True),
-        # replicates are combined by their median (1)
-        ("y1", [0, 0, 0, 1], [0, 1, 10, 1], 2, True),
+        # replicates count as different values when further apart than threshold
+        ("y1", [0, 0, 0], [0, 1, 2], 3, False),
         # missing output values are ignored
         ("y1", [0, 1, 2], [0, float("nan"), 5], 3, True),
-        # inputs are packed directly
         ("x", [0, 0.6, 1.2], [0, 0, 0], 2, False),
         ("x", [0, 0.6, 1.2], [0, 0, 0], 3, True),
         ("x", [1, 1, 1], [0, 5, 10], 2, True),
     ],
 )
-def test_SufficientDistinguishableValues(key, x, y1, n_required, expected):
+def test_DistinguishableValuesCondition(key, x, y1, n_required, expected):
     condition = _sufficient_condition(key, 1.0, n_required)
     assert (
         condition.evaluate(None, _sufficient_domain(), _sufficient_experiments(x, y1))
@@ -207,15 +204,13 @@ def test_SufficientDistinguishableValues(key, x, y1, n_required, expected):
     )
 
 
-def test_SufficientDistinguishableValues_any_column_short():
+def test_DistinguishableValuesCondition_any_column_short():
     experiments = _sufficient_experiments([0, 1, 2], [0, 5, 10], y2=[0, 0, 0])
-    condition = data_models.SufficientDistinguishableValues(
-        inputs=[
+    condition = data_models.DistinguishableValuesCondition(
+        features=[
             data_models.DistinguishableParameters(
                 key="x", threshold=1.0, n_different_elements=3
-            )
-        ],
-        outputs=[
+            ),
             data_models.DistinguishableParameters(
                 key="y1", threshold=1.0, n_different_elements=3
             ),
@@ -225,7 +220,7 @@ def test_SufficientDistinguishableValues_any_column_short():
         ],
     )
     assert condition.evaluate(None, _sufficient_domain(), experiments) is True
-    condition.outputs[1].n_different_elements = 1
+    condition.features[2].n_different_elements = 1
     assert condition.evaluate(None, _sufficient_domain(), experiments) is False
     assert condition.evaluate(None, _sufficient_domain(), None) is True
 
@@ -236,12 +231,11 @@ def test_SufficientDistinguishableValues_any_column_short():
         # categories count once each, the threshold is ignored
         ("c", ["a", "b", "a", "b"], None, None, 2, False),
         ("c", ["a", "b", "a", "b"], None, None, 3, True),
-        # only valid output values are used
-        ("co", None, ["u", "v", "w", "v"], None, 3, False),
-        ("co", None, ["u", "v", "w", "v"], [True, True, False, True], 3, True),
+        # outputs marked as invalid count as well
+        ("co", None, ["u", "v", "w", "v"], [True, True, False, True], 3, False),
     ],
 )
-def test_SufficientDistinguishableValues_categorical(
+def test_DistinguishableValuesCondition_categorical(
     key, c, co, valid_co, n_required, expected
 ):
     condition = _sufficient_condition(key, 100.0, n_required)

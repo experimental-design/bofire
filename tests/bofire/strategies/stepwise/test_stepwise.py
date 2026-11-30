@@ -9,6 +9,9 @@ from bofire.data_models.acquisition_functions.api import qNEI
 from bofire.data_models.features.api import CategoricalInput
 from bofire.data_models.strategies.api import (
     AlwaysTrueCondition,
+    CombiCondition,
+    DistinguishableParameters,
+    DistinguishableValuesCondition,
     NumberOfExperimentsCondition,
     RandomStrategy,
     SoboStrategy,
@@ -85,6 +88,42 @@ def test_StepwiseStrategy_invalid_AlwaysTrue():
                         acquisition_function=qNEI(),
                     ),
                     condition=NumberOfExperimentsCondition(n_experiments=10),
+                ),
+            ],
+        )
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_StepwiseStrategy_invalid_DistinguishableValuesCondition_key(nested):
+    benchmark = Himmelblau()
+    condition = DistinguishableValuesCondition(
+        features=[
+            DistinguishableParameters(key="x_1", threshold=0.5, n_different_elements=3),
+            DistinguishableParameters(key="z", threshold=0.5, n_different_elements=3),
+        ]
+    )
+    if nested:
+        condition = CombiCondition(
+            conditions=[
+                NumberOfExperimentsCondition(n_experiments=5),
+                condition,
+            ],
+            n_required_conditions=1,
+        )
+    with pytest.raises(
+        ValueError,
+        match=r"Keys \['z'\] are not part of the domain",
+    ):
+        StepwiseStrategy(
+            domain=benchmark.domain,
+            steps=[
+                Step(
+                    strategy_data=RandomStrategy(domain=benchmark.domain),
+                    condition=condition,
+                ),
+                Step(
+                    strategy_data=RandomStrategy(domain=benchmark.domain),
+                    condition=AlwaysTrueCondition(),
                 ),
             ],
         )

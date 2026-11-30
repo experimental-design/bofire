@@ -2,9 +2,9 @@ from bofire.data_models.strategies.api import (
     AlwaysTrueCondition,
     CombiCondition,
     DistinguishableParameters,
+    DistinguishableValuesCondition,
     FeasibleExperimentCondition,
     NumberOfExperimentsCondition,
-    SufficientDistinguishableValues,
 )
 from tests.bofire.data_models.specs.specs import Specs
 
@@ -38,24 +38,22 @@ specs.add_valid(
 )
 
 specs.add_valid(
-    SufficientDistinguishableValues,
+    DistinguishableValuesCondition,
     lambda: {
-        "inputs": [
+        "features": [
             DistinguishableParameters(
                 key="x1", threshold=0.5, n_different_elements=3
-            ).model_dump()
-        ],
-        "outputs": [
+            ).model_dump(),
             DistinguishableParameters(
                 key="y1", threshold=1.0, n_different_elements=2
-            ).model_dump()
+            ).model_dump(),
         ],
     },
 )
 
 specs.add_invalid(
-    SufficientDistinguishableValues,
-    dict,
+    DistinguishableValuesCondition,
+    lambda: {"features": []},
     error=ValueError,
-    message="At least one input or output must be listed.",
+    message="List should have at least 1 item",
 )
