@@ -462,6 +462,73 @@ specs.add_valid(
     },
 )
 
+specs.add_valid(
+    strategies.StepwiseStrategy,
+    lambda: {
+        "domain": tempdomain.model_dump(),
+        "steps": [
+            strategies.Step(
+                strategy_data=strategies.RandomStrategy(domain=tempdomain),
+                condition=strategies.CombiCondition(
+                    conditions=[
+                        strategies.NumberOfExperimentsCondition(n_experiments=5),
+                        strategies.DistinguishableValuesCondition(
+                            features={
+                                "i1": strategies.DistinguishableParameters(
+                                    threshold=0.1, n_different_elements=3
+                                ),
+                                "o1": strategies.DistinguishableParameters(
+                                    threshold=0.5, n_different_elements=2
+                                ),
+                            }
+                        ),
+                    ],
+                    n_required_conditions=1,
+                ),
+            ).model_dump(),
+            strategies.Step(
+                strategy_data=strategies.RandomStrategy(domain=tempdomain),
+                condition=strategies.AlwaysTrueCondition(),
+            ).model_dump(),
+        ],
+        "seed": 42,
+    },
+)
+
+_unknown_key_condition = strategies.DistinguishableValuesCondition(
+    features={
+        "z": strategies.DistinguishableParameters(threshold=0.5, n_different_elements=3)
+    }
+)
+for condition in [
+    _unknown_key_condition,
+    strategies.CombiCondition(
+        conditions=[
+            strategies.NumberOfExperimentsCondition(n_experiments=5),
+            _unknown_key_condition,
+        ],
+        n_required_conditions=1,
+    ),
+]:
+    specs.add_invalid(
+        strategies.StepwiseStrategy,
+        lambda condition=condition: {
+            "domain": tempdomain.model_dump(),
+            "steps": [
+                strategies.Step(
+                    strategy_data=strategies.RandomStrategy(domain=tempdomain),
+                    condition=condition,
+                ).model_dump(),
+                strategies.Step(
+                    strategy_data=strategies.RandomStrategy(domain=tempdomain),
+                    condition=strategies.AlwaysTrueCondition(),
+                ).model_dump(),
+            ],
+        },
+        error=ValueError,
+        message=r"\['z'\] missing from the domain",
+    )
+
 
 specs.add_valid(
     strategies.FactorialStrategy,

@@ -1,6 +1,7 @@
 from copy import deepcopy
 from typing import cast
 
+import pandas as pd
 import pytest
 
 import bofire.strategies.api as strategies
@@ -9,7 +10,6 @@ from bofire.data_models.acquisition_functions.api import qNEI
 from bofire.data_models.features.api import CategoricalInput
 from bofire.data_models.strategies.api import (
     AlwaysTrueCondition,
-    CombiCondition,
     DistinguishableParameters,
     DistinguishableValuesCondition,
     NumberOfExperimentsCondition,
@@ -93,42 +93,6 @@ def test_StepwiseStrategy_invalid_AlwaysTrue():
         )
 
 
-@pytest.mark.parametrize("nested", [False, True])
-def test_StepwiseStrategy_invalid_DistinguishableValuesCondition_key(nested):
-    benchmark = Himmelblau()
-    condition = DistinguishableValuesCondition(
-        features={
-            "x_1": DistinguishableParameters(threshold=0.5, n_different_elements=3),
-            "z": DistinguishableParameters(threshold=0.5, n_different_elements=3),
-        }
-    )
-    if nested:
-        condition = CombiCondition(
-            conditions=[
-                NumberOfExperimentsCondition(n_experiments=5),
-                condition,
-            ],
-            n_required_conditions=1,
-        )
-    with pytest.raises(
-        ValueError,
-        match=r"\['z'\] missing from the domain",
-    ):
-        StepwiseStrategy(
-            domain=benchmark.domain,
-            steps=[
-                Step(
-                    strategy_data=RandomStrategy(domain=benchmark.domain),
-                    condition=condition,
-                ),
-                Step(
-                    strategy_data=RandomStrategy(domain=benchmark.domain),
-                    condition=AlwaysTrueCondition(),
-                ),
-            ],
-        )
-
-
 @pytest.mark.parametrize(
     "n_experiments, expected_strategy",
     [(5, strategies.RandomStrategy), (9, strategies.SoboStrategy)],
@@ -203,6 +167,46 @@ def test_StepwiseStrategy_get_step_strategy_has_converged(
     # the actual termination decision math is not implemented, so we control the
     # outcome of `has_converged` directly to verify the stepwise wiring.
     strategy.strategies[0].has_converged = lambda: first_step_finished  # type: ignore
+    _strategy, _ = strategy.get_step()
+    assert isinstance(_strategy, expected_strategy)
+
+
+@pytest.mark.parametrize(
+    "x_1, expected_strategy",
+    [
+        ([0.0, 0.5, 0.9], strategies.RandomStrategy),
+        ([0.0, 2.0, 4.0], strategies.SoboStrategy),
+    ],
+)
+def test_StepwiseStrategy_get_step_distinguishable_values(x_1, expected_strategy):
+    benchmark = Himmelblau()
+    experiments = benchmark.f(
+        pd.DataFrame({"x_1": x_1, "x_2": [0.0] * len(x_1)}), return_complete=True
+    )
+    data_model = StepwiseStrategy(
+        domain=benchmark.domain,
+        steps=[
+            Step(
+                strategy_data=RandomStrategy(domain=benchmark.domain),
+                condition=DistinguishableValuesCondition(
+                    features={
+                        "x_1": DistinguishableParameters(
+                            threshold=1.0, n_different_elements=3
+                        )
+                    }
+                ),
+            ),
+            Step(
+                strategy_data=SoboStrategy(
+                    domain=benchmark.domain,
+                    acquisition_function=qNEI(),
+                ),
+                condition=AlwaysTrueCondition(),
+            ),
+        ],
+    )
+    strategy = cast(strategies.StepwiseStrategy, strategies.map(data_model))
+    strategy.tell(experiments)
     _strategy, _ = strategy.get_step()
     assert isinstance(_strategy, expected_strategy)
 
