@@ -199,11 +199,10 @@ class DistinguishableParameters(BaseModel):
 
     Examples:
         >>> DistinguishableParameters(
-        ...     key="temperature", threshold=5.0, n_different_elements=4
+        ...     threshold=5.0, n_different_elements=4
         ... )
     """
 
-    key: str = Field(description="Key of the feature whose values are checked.")
     threshold: PositiveFloat = Field(
         description=(
             "Minimal absolute difference for two values to count as different. "
@@ -230,25 +229,25 @@ class DistinguishableValuesCondition(SingleCondition, EvaluateableCondition):
 
     Examples:
         >>> DistinguishableValuesCondition(
-        ...     features=[
+        ...     features={"temperature":
         ...         DistinguishableParameters(
-        ...             key="temperature", threshold=5.0, n_different_elements=4
+        ...            threshold=5.0, n_different_elements=4
         ...         ),
-        ...         DistinguishableParameters(
-        ...             key="yield", threshold=0.5, n_different_elements=3
+        ...     "yield": DistinguishableParameters(
+        ...             threshold=0.5, n_different_elements=3
         ...         ),
-        ...     ]
+        ...     }
         ... )
     """
 
     type: Literal["DistinguishableValuesCondition"] = "DistinguishableValuesCondition"
-    features: list[DistinguishableParameters] = Field(
+    features: dict[str, DistinguishableParameters] = Field(
         min_length=1, description="Input or output features whose values are checked."
     )
 
     def validate_domain(self, domain: Domain) -> None:
         all_keys = domain.inputs.get_keys() + domain.outputs.get_keys()
-        missing_keys = [f.key for f in self.features if f.key not in all_keys]
+        missing_keys = [k for k in self.features if k not in all_keys]
         if len(missing_keys) > 0:
             raise ValueError(f"{missing_keys} missing from the domain")
 
@@ -261,10 +260,10 @@ class DistinguishableValuesCondition(SingleCondition, EvaluateableCondition):
         if experiments is None:
             return True
         features = domain.inputs + domain.outputs
-        for params in self.features:
-            values = experiments[params.key]
+        for key, params in self.features.items():
+            values = experiments[key]
             if isinstance(
-                features.get_by_key(params.key), (CategoricalInput, CategoricalOutput)
+                features.get_by_key(key), (CategoricalInput, CategoricalOutput)
             ):
                 n_distinguishable = values.nunique()
             else:

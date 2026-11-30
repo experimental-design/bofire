@@ -40,20 +40,20 @@ specs.add_valid(
 specs.add_valid(
     DistinguishableValuesCondition,
     lambda: {
-        "features": [
-            DistinguishableParameters(
-                key="x1", threshold=0.5, n_different_elements=3
+        "features": {
+            "x1": DistinguishableParameters(
+                threshold=0.5, n_different_elements=3
             ).model_dump(),
-            DistinguishableParameters(
-                key="y1", threshold=1.0, n_different_elements=2
+            "y1": DistinguishableParameters(
+                threshold=1.0, n_different_elements=2
             ).model_dump(),
-        ],
+        },
     },
 )
 
 specs.add_invalid(
     DistinguishableValuesCondition,
-    lambda: {"features": []},
+    lambda: {"features": {}},
     error=ValueError,
-    message="List should have at least 1 item",
+    message="Dictionary should have at least 1 item",
 )

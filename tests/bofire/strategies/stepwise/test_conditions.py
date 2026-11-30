@@ -158,11 +158,11 @@ def _sufficient_domain():
 
 def _sufficient_condition(key, threshold, n_required):
     return data_models.DistinguishableValuesCondition(
-        features=[
-            data_models.DistinguishableParameters(
-                key=key, threshold=threshold, n_different_elements=n_required
+        features={
+            key: data_models.DistinguishableParameters(
+                threshold=threshold, n_different_elements=n_required
             )
-        ]
+        }
     )
 
 
@@ -207,20 +207,20 @@ def test_DistinguishableValuesCondition(key, x, y1, n_required, expected):
 def test_DistinguishableValuesCondition_any_column_short():
     experiments = _sufficient_experiments([0, 1, 2], [0, 5, 10], y2=[0, 0, 0])
     condition = data_models.DistinguishableValuesCondition(
-        features=[
-            data_models.DistinguishableParameters(
-                key="x", threshold=1.0, n_different_elements=3
+        features={
+            "x": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=3
             ),
-            data_models.DistinguishableParameters(
-                key="y1", threshold=1.0, n_different_elements=3
+            "y1": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=3
             ),
-            data_models.DistinguishableParameters(
-                key="y2", threshold=1.0, n_different_elements=2
+            "y2": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=2
             ),
-        ],
+        },
     )
     assert condition.evaluate(None, _sufficient_domain(), experiments) is True
-    condition.features[2].n_different_elements = 1
+    condition.features["y2"].n_different_elements = 1
     assert condition.evaluate(None, _sufficient_domain(), experiments) is False
     assert condition.evaluate(None, _sufficient_domain(), None) is True
 

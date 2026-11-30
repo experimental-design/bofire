@@ -97,10 +97,10 @@ def test_StepwiseStrategy_invalid_AlwaysTrue():
 def test_StepwiseStrategy_invalid_DistinguishableValuesCondition_key(nested):
     benchmark = Himmelblau()
     condition = DistinguishableValuesCondition(
-        features=[
-            DistinguishableParameters(key="x_1", threshold=0.5, n_different_elements=3),
-            DistinguishableParameters(key="z", threshold=0.5, n_different_elements=3),
-        ]
+        features={
+            "x_1": DistinguishableParameters(threshold=0.5, n_different_elements=3),
+            "z": DistinguishableParameters(threshold=0.5, n_different_elements=3),
+        }
     )
     if nested:
         condition = CombiCondition(
@@ -112,7 +112,7 @@ def test_StepwiseStrategy_invalid_DistinguishableValuesCondition_key(nested):
         )
     with pytest.raises(
         ValueError,
-        match=r"Keys \['z'\] are not part of the domain",
+        match=r"\['z'\] missing from the domain",
     ):
         StepwiseStrategy(
             domain=benchmark.domain,
