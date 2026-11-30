@@ -3,7 +3,7 @@ from typing import Annotated, Any, Literal, Protocol
 
 import numpy as np
 import pandas as pd
-from pydantic import Field, PositiveFloat, PositiveInt, field_validator
+from pydantic import Field, PositiveFloat, PositiveInt, field_validator, model_validator
 
 from bofire.data_models.base import BaseModel
 from bofire.data_models.domain.api import Domain
@@ -213,6 +213,26 @@ class DistinguishableParameters(BaseModel):
     n_different_elements: PositiveInt = Field(
         description="Required number of pairwise different values.",
     )
+    n_max_elements: PositiveInt | None = Field(
+        default=None,
+        description=(
+            "Number of observed values after which evaluating the condition "
+            "raises a `ValueError` if the feature still shows fewer than "
+            "`n_different_elements` distinguishable values. `None` waits without "
+            "limit."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_n_max_elements(self):
+        if (
+            self.n_max_elements is not None
+            and self.n_max_elements < self.n_different_elements
+        ):
+            raise ValueError(
+                "`n_max_elements` must not be smaller than `n_different_elements`."
+            )
+        return self
 
 
 class DistinguishableValuesCondition(SingleCondition, EvaluateableCondition):
@@ -222,18 +242,21 @@ class DistinguishableValuesCondition(SingleCondition, EvaluateableCondition):
     pairwise at least the feature's threshold apart is determined. The step stays
     active as long as this number is below the required count for at least one
     feature, e.g., to keep exploring until the inputs are spread out or a model
-    has something other than noise around a single level to learn from.
+    has something other than noise around a single level to learn from. If a
+    feature reaches `n_max_elements` observed values without enough
+    distinguishable ones, evaluating the condition raises a `ValueError`.
 
     Inputs and outputs can be listed alike. Every non-missing value in the
     experiments counts, including replicates and outputs marked as invalid.
 
     Examples:
         >>> DistinguishableValuesCondition(
-        ...     features={"temperature":
+        ...     features={
+        ...       "temperature":
         ...         DistinguishableParameters(
         ...            threshold=5.0, n_different_elements=4
         ...         ),
-        ...     "yield": DistinguishableParameters(
+        ...       "yield": DistinguishableParameters(
         ...             threshold=0.5, n_different_elements=3
         ...         ),
         ...     }
@@ -271,6 +294,16 @@ class DistinguishableValuesCondition(SingleCondition, EvaluateableCondition):
                     values.to_numpy(dtype=float), params.threshold
                 )
             if n_distinguishable < params.n_different_elements:
+                n_observed = values.notna().sum()
+                if (
+                    params.n_max_elements is not None
+                    and n_observed >= params.n_max_elements
+                ):
+                    raise ValueError(
+                        f"Feature {key} shows only {n_distinguishable} "
+                        f"distinguishable values among {n_observed} observed "
+                        f"values, but {params.n_different_elements} are required."
+                    )
                 return True
         return False
 

@@ -45,10 +45,21 @@ specs.add_valid(
                 threshold=0.5, n_different_elements=3
             ).model_dump(),
             "y1": DistinguishableParameters(
-                threshold=1.0, n_different_elements=2
+                threshold=1.0, n_different_elements=2, n_max_elements=10
             ).model_dump(),
         },
     },
+)
+
+specs.add_invalid(
+    DistinguishableValuesCondition,
+    lambda: {
+        "features": {
+            "x1": {"threshold": 0.5, "n_different_elements": 3, "n_max_elements": 2}
+        }
+    },
+    error=ValueError,
+    message="`n_max_elements` must not be smaller than `n_different_elements`.",
 )
 
 specs.add_invalid(

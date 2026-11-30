@@ -243,3 +243,42 @@ def test_DistinguishableValuesCondition_categorical(
         [0, 1, 2, 3], [0, 1, 2, 3], c=c, co=co, valid_co=valid_co
     )
     assert condition.evaluate(None, _sufficient_domain(), experiments) is expected
+
+
+@pytest.mark.parametrize(
+    "y1, n_max, expected",
+    [
+        # all values identical: too few distinguishable, cap not reached yet
+        ([0, 0, 0], 4, True),
+        # enough distinguishable values, so the cap does not matter
+        ([0, 5, 5], 3, False),
+        # missing values do not count towards the cap
+        ([0, 0, float("nan")], 3, True),
+    ],
+)
+def test_DistinguishableValuesCondition_n_max_elements(y1, n_max, expected):
+    condition = data_models.DistinguishableValuesCondition(
+        features={
+            "y1": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=2, n_max_elements=n_max
+            )
+        }
+    )
+    experiments = _sufficient_experiments([0, 1, 2], y1)
+    assert condition.evaluate(None, _sufficient_domain(), experiments) is expected
+
+
+def test_DistinguishableValuesCondition_n_max_elements_reached():
+    condition = data_models.DistinguishableValuesCondition(
+        features={
+            "y1": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=2, n_max_elements=3
+            )
+        }
+    )
+    experiments = _sufficient_experiments([0, 1, 2], [0, 0, 0])
+    with pytest.raises(
+        ValueError,
+        match="Feature y1 shows only 1 distinguishable values among 3 observed",
+    ):
+        condition.evaluate(None, _sufficient_domain(), experiments)
