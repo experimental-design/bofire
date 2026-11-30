@@ -252,11 +252,10 @@ class DistinguishableValuesCondition(SingleCondition, EvaluateableCondition):
     Examples:
         >>> DistinguishableValuesCondition(
         ...     features={
-        ...       "temperature":
-        ...         DistinguishableParameters(
-        ...            threshold=5.0, n_different_elements=4
+        ...         "temperature": DistinguishableParameters(
+        ...             threshold=5.0, n_different_elements=4
         ...         ),
-        ...       "yield": DistinguishableParameters(
+        ...         "yield": DistinguishableParameters(
         ...             threshold=0.5, n_different_elements=3
         ...         ),
         ...     }
@@ -265,7 +264,10 @@ class DistinguishableValuesCondition(SingleCondition, EvaluateableCondition):
 
     type: Literal["DistinguishableValuesCondition"] = "DistinguishableValuesCondition"
     features: dict[str, DistinguishableParameters] = Field(
-        min_length=1, description="Input or output features whose values are checked."
+        min_length=1,
+        description=(
+            "Requirements per input or output feature, keyed by the feature key."
+        ),
     )
 
     def validate_domain(self, domain: Domain) -> None:
