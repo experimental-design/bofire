@@ -739,53 +739,20 @@ def _get_nchoosek_combined_patterns(
     return allowed_constraint_patterns
 
 
-def _filter_linearly_feasible_patterns(
-    domain: Domain,
-    patterns: list[tuple[int, ...]],
-) -> list[tuple[int, ...]]:
-    """Keep patterns compatible with bounds and intrapoint linear constraints.
-
-    Expects the fully continuous domain that ``nchoosek_constraints_as_bounds``
-    guarantees. Feasibility checks use copies of the input bounds; the domain
-    is not modified. Nonlinear and interpoint feasibility and the nonzero
-    status of unpinned features are not established here.
-
-    Raises:
-        RuntimeError: When the linear feasibility solver fails for a pattern.
-    """
-    linear_constraints = domain.constraints.get(
-        [LinearEqualityConstraint, LinearInequalityConstraint]
-    )
-    if not patterns or not linear_constraints:
-        return patterns
-
-    keys = domain.inputs.get_keys()
-    feasible = []
-    for pattern in patterns:
-        # A pattern lists the indices of inactive features, pinned to zero.
-        try:
-            if is_linearly_feasible(domain, [keys[idx] for idx in pattern]):
-                feasible.append(pattern)
-        except RuntimeError as error:
-            raise RuntimeError(f"NChooseK pattern {pattern}: {error}") from error
-    return feasible
-
-
 def _build_nchoosek_combined_patterns(
     domain: Domain,
 ) -> list[tuple[int, ...]]:
-    """Collect combined deactivation patterns compatible with linear constraints.
+    """Collect combined deactivation patterns feasible under linear constraints.
 
     Args:
-        domain: Fully continuous domain whose NChooseK constraints should be
-            combined; see ``nchoosek_constraints_as_bounds``.
+        domain: Fully continuous domain whose NChooseK constraints should be combined.
 
     Returns:
         A deduplicated list of inactive-index tuples. The domain is not modified.
 
     Raises:
-        ValueError: When no valid combined patterns exist (contradictory
-            NChooseK constraints or infeasibility with bounds/linear constraints).
+        ValueError: When no combined pattern satisfies the NChooseK constraints,
+            input bounds, and linear constraints.
         RuntimeError: When the linear feasibility solver fails unexpectedly.
     """
     result = list(set(_get_nchoosek_combined_patterns(domain)))
@@ -798,7 +765,12 @@ def _build_nchoosek_combined_patterns(
             "The overlapping constraints are contradictory."
         )
 
-    feasible = _filter_linearly_feasible_patterns(domain, result)
+    keys = domain.inputs.get_keys()
+    feasible = [
+        pattern
+        for pattern in result
+        if is_linearly_feasible(domain, [keys[idx] for idx in pattern])
+    ]
     if result and not feasible:
         raise ValueError(
             "No combined NChooseK patterns are feasible under the input bounds "
@@ -811,24 +783,18 @@ def nchoosek_constraints_as_bounds(
     domain: Domain,
     n_experiments: int,
 ) -> list:
-    """Determines the bounds for the optimization problem that correspond to the NChooseK constraints of the domain.
-
-    Internal to ``DoEStrategy``, which relaxes discrete and categorical inputs to
-    continuous variables (``create_continuous_domain``) before calling this.
-    Do not call it directly with a mixed domain.
+    """Build bounds that enforce the domain's NChooseK constraints.
 
     Args:
-        domain (Domain): Fully continuous domain to find the bounds for.
-        n_experiments (int): number of experiments for the design to be determined.
+        domain: Domain with only continuous inputs.
+        n_experiments: Number of experiments in the design.
 
     Returns:
-        A list of tuples containing bounds that respect NChooseK constraints
-        imposed onto the decision variables. Patterns are screened for linear
-        feasibility before being reused across experiment slots. The domain
-        and its feature bounds are not modified.
+        Bounds that respect NChooseK constraints, with feasible patterns reused
+        across experiment slots. The domain is not modified.
 
     Raises:
-        ValueError: When the domain contains non-continuous inputs.
+        ValueError: If the domain contains non-continuous inputs.
     """
     # Bounds are built per continuous input, but NChooseK patterns index all
     # inputs. Only a fully continuous domain keeps the two aligned.
