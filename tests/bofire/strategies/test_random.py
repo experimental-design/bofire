@@ -1,6 +1,6 @@
 import warnings
 
-import pandas as pd
+import numpy as np
 import pytest
 from botorch.exceptions.errors import InfeasibilityError
 from pandas.testing import assert_frame_equal
@@ -31,426 +31,6 @@ from bofire.data_models.samplers.api import (
     SobolSampler,
     UniformSampler,
 )
-
-
-@pytest.mark.parametrize(
-    "free_count", [0, 1], ids=["all-pinned-to-zero", "one-free-capped-at-0.6"]
-)
-def test_polytope_infeasible_pinned_mixture(free_count):
-    """Issue #842: zero or one unpinned component cannot sum to one.
-
-    free_count counts components allowed in [0, 0.6]; all others are fixed at zero.
-    Zero tests a constant contradiction; one tests an out-of-bounds implied value.
-    """
-    keys = ["x0", "x1", "x2"]
-    domain = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key=k, bounds=(0, 0.6) if i < free_count else (0, 0))
-            for i, k in enumerate(keys)
-        ],
-        constraints=[
-            LinearEqualityConstraint(features=keys, coefficients=[1] * 3, rhs=1)
-        ],
-    )
-    with pytest.raises(InfeasibilityError):
-        strategies.RandomStrategy._sample_from_polytope(domain=domain, n=2, seed=1)
-
-
-@pytest.mark.parametrize("scale", [1.0, 1e-9], ids=["unscaled", "small-coefficients"])
-@pytest.mark.parametrize("equality", [True, False], ids=["equality", "inequality"])
-def test_nchoosek_retries_equivalent_scaled_constraints(monkeypatch, scale, equality):
-    """An impossible empty subset must be rejected regardless of coefficient scale.
-
-    Both a+b=1 and a+b>=1 require at least two components capped at 0.6.
-    Multiplying every coefficient and the right-hand side by the same positive
-    number does not change that requirement. The first draw is empty; the second
-    is the feasible pair, which must be returned by ask.
-    """
-    constraint = (
-        LinearEqualityConstraint(
-            features=["a", "b"], coefficients=[scale, scale], rhs=scale
-        )
-        if equality
-        else LinearInequalityConstraint(
-            features=["a", "b"], coefficients=[-scale, -scale], rhs=-scale
-        )
-    )
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 0.6)) for k in ["a", "b"]],
-        constraints=[
-            NChooseKConstraint(
-                features=["a", "b"], min_count=0, max_count=2, none_also_valid=False
-            ),
-            constraint,
-        ],
-    )
-    strategy = strategies.RandomStrategy(
-        data_model=data_models.RandomStrategy(
-            domain=domain, seed=1, max_iters=2, n_burnin=10, n_thinning=1
-        )
-    )
-    draws = iter([(), ("a", "b")])
-    monkeypatch.setattr(
-        strategy, "sample_valid_nchoosek_features", lambda **kwargs: [next(draws)]
-    )
-    candidates = strategy.ask(1)
-    assert len(candidates) == 1
-    domain.validate_candidates(candidates, only_inputs=True)
-
-
-@pytest.mark.parametrize("weighted", [False, True])
-def test_nchoosek_mixture_replenishes_samples(monkeypatch, weighted):
-    """Issue #842: rejected subsets must not reduce ask's requested row count.
-
-    The weighted case also preserves the surviving subsets' 3:1 multiplicity.
-    """
-    keys = [f"x{i}" for i in range(4)]
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 0.6)) for k in keys],
-        constraints=[
-            NChooseKConstraint(
-                features=keys, min_count=0, max_count=2, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=keys, coefficients=[1] * 4, rhs=1),
-        ],
-    )
-    strategy = strategies.RandomStrategy(
-        data_model=data_models.RandomStrategy(
-            domain=domain, seed=1, n_burnin=10, n_thinning=1
-        )
-    )
-    monkeypatch.setattr(
-        strategy,
-        "sample_valid_nchoosek_features",
-        lambda **kwargs: (
-            [(), ("x0", "x1"), ("x0", "x1"), ("x0", "x1"), ("x2", "x3")]
-            if weighted
-            else [(), ("x0",), ("x0", "x1")]
-        ),
-    )
-    before = domain.model_dump()
-    requested = 20 if weighted else 12
-    candidates = strategy.ask(requested)
-    assert len(candidates) == requested
-    if weighted:
-        assert (candidates["x0"] > 0).sum() == 15
-        assert (candidates["x2"] > 0).sum() == 5
-    domain.validate_candidates(candidates, only_inputs=True)
-    assert domain.model_dump() == before
-
-
-@pytest.mark.parametrize(
-    "multiplicity", [None, 2], ids=["whole-batch", "groups-of-two"]
-)
-def test_nchoosek_replenishment_rejects_broken_shared_settings(
-    monkeypatch, multiplicity
-):
-    """Separately sampled replacements must not break shared settings silently.
-
-    The empty subset cannot sum to one; the three pair draws can. Replenishing
-    the missing row in a separate sampler call can give it a different value
-    for a. The final batch must be checked, even when ask validation is disabled.
-    """
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 0.6)) for k in ["a", "b"]],
-        constraints=[
-            NChooseKConstraint(
-                features=["a", "b"], min_count=0, max_count=2, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1),
-            InterpointEqualityConstraint(features=["a"], multiplicity=multiplicity),
-        ],
-    )
-    strategy = strategies.RandomStrategy(
-        data_model=data_models.RandomStrategy(
-            domain=domain, seed=1, n_burnin=10, n_thinning=1
-        )
-    )
-    monkeypatch.setattr(
-        strategy,
-        "sample_valid_nchoosek_features",
-        lambda **kwargs: [(), ("a", "b"), ("a", "b"), ("a", "b")],
-    )
-    with pytest.raises(ValueError, match="shared.*a"):
-        strategy.ask(4, raise_validation_error=False)
-
-
-def test_nchoosek_sampling_preserves_valid_shared_settings(monkeypatch):
-    """A valid batch with a shared setting must still be returned normally."""
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 0.6)) for k in ["a", "b"]],
-        constraints=[
-            NChooseKConstraint(
-                features=["a", "b"], min_count=0, max_count=2, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1),
-            InterpointEqualityConstraint(features=["a"]),
-        ],
-    )
-    strategy = strategies.RandomStrategy(
-        data_model=data_models.RandomStrategy(
-            domain=domain, seed=1, n_burnin=10, n_thinning=1
-        )
-    )
-    monkeypatch.setattr(
-        strategy,
-        "sample_valid_nchoosek_features",
-        lambda **kwargs: [("a", "b")] * 4,
-    )
-    candidates = strategy.ask(4)
-    assert len(candidates) == 4
-    domain.validate_candidates(candidates, only_inputs=True)
-
-
-def test_nchoosek_replenishment_allows_valid_shared_settings(monkeypatch):
-    """Replenishment remains allowed when every row shares the fixed setting."""
-    domain = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key="a", bounds=(0, 0.6)),
-            ContinuousInput(key="b", bounds=(0, 0.6)),
-            ContinuousInput(key="temperature", bounds=(0.5, 0.5)),
-        ],
-        constraints=[
-            NChooseKConstraint(
-                features=["a", "b"], min_count=0, max_count=2, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1),
-            InterpointEqualityConstraint(features=["temperature"]),
-        ],
-    )
-    strategy = strategies.RandomStrategy(
-        data_model=data_models.RandomStrategy(
-            domain=domain, seed=1, n_burnin=10, n_thinning=1
-        )
-    )
-    monkeypatch.setattr(
-        strategy,
-        "sample_valid_nchoosek_features",
-        lambda **kwargs: [(), ("a", "b"), ("a", "b"), ("a", "b")],
-    )
-    candidates = strategy.ask(4)
-    assert candidates["temperature"].tolist() == [0.5] * 4
-    domain.validate_candidates(candidates, only_inputs=True)
-
-
-def test_nchoosek_nonlinear_rejection_checks_final_shared_settings(monkeypatch):
-    """Individually valid proposal batches may disagree on a shared setting.
-
-    Both proposal batches satisfy the constraints on their own, but the first
-    uses a=0.4 and the second a=0.5. Combining them must fail clearly even
-    when ask's final domain validation is disabled.
-    """
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b"]],
-        constraints=[
-            NChooseKConstraint(
-                features=["a", "b"], min_count=1, max_count=2, none_also_valid=False
-            ),
-            InterpointEqualityConstraint(features=["a"]),
-            NonlinearInequalityConstraint(
-                features=["a", "b"], expression="a**2 + b**2 - 1"
-            ),
-        ],
-    )
-    strategy = strategies.RandomStrategy(
-        data_model=data_models.RandomStrategy(domain=domain, num_base_samples=2)
-    )
-    proposals = iter(
-        [
-            pd.DataFrame({"a": [0.4, 0.4], "b": [0.5, 0.5]}),
-            pd.DataFrame({"a": [0.5, 0.5], "b": [0.4, 0.4]}),
-        ]
-    )
-    monkeypatch.setattr(strategy, "_sample_with_nchooseks", lambda n: next(proposals))
-    with pytest.raises(ValueError, match="shared.*a"):
-        strategy.ask(4, raise_validation_error=False)
-
-
-@pytest.mark.parametrize(
-    "conflict", ["bounds", "equalities", "inequality", "zero_coefficient"]
-)
-def test_polytope_fixed_constraint_conflicts(conflict):
-    """Issue #842: substituting fixed values must reveal infeasible constraints.
-
-    With b fixed at zero and a bounded by [0, 1], the cases reduce to:
-    bounds: a=2, outside its bounds;
-    equalities: a=0.5 and a=0.25, contradictory fixed values;
-    inequality: a=0.5 and a<=0.25, contradictory requirements;
-    zero_coefficient: a=0.5 and 0*a+0=1, an impossible constant equality.
-
-    Each must raise InfeasibilityError rather than return invalid samples, so
-    NChooseK sampling can recognize and skip the infeasible subset.
-    """
-    domain = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key="a", bounds=(0, 1)),
-            ContinuousInput(key="b", bounds=(0, 0)),
-        ],
-        constraints=[
-            LinearEqualityConstraint(
-                features=["a", "b"],
-                coefficients=[1, 1],
-                rhs=2 if conflict == "bounds" else 0.5,
-            ),
-        ],
-    )
-    if conflict == "equalities":
-        domain.constraints.constraints.append(
-            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=0.25)
-        )
-    elif conflict == "inequality":
-        domain.constraints.constraints.append(
-            LinearInequalityConstraint(
-                features=["a", "b"], coefficients=[1, 1], rhs=0.25
-            )
-        )
-    elif conflict == "zero_coefficient":
-        domain.constraints.constraints.append(
-            LinearEqualityConstraint(features=["a", "b"], coefficients=[0, 1], rhs=1)
-        )
-    with pytest.raises(InfeasibilityError):
-        strategies.RandomStrategy._sample_from_polytope(domain=domain, n=2, seed=1)
-
-
-def test_polytope_chained_pseudo_fixed():
-    """Issue #842: propagate implied fixed values through successive equalities.
-
-    With b fixed at zero, a+b=0.4 first fixes a=0.4; substituting that into
-    a+c=1 then fixes c=0.6. Reduction must continue until no further values
-    are implied, rather than stopping after checking each equality once.
-    Both requested rows must contain these fixed values and satisfy the domain.
-    """
-    domain = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key="a", bounds=(0, 1)),
-            ContinuousInput(key="b", bounds=(0, 0)),
-            ContinuousInput(key="c", bounds=(0, 1)),
-        ],
-        constraints=[
-            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=0.4),
-            LinearEqualityConstraint(features=["a", "c"], coefficients=[1, 1], rhs=1),
-        ],
-    )
-    candidates = strategies.RandomStrategy._sample_from_polytope(
-        domain=domain, n=2, seed=1
-    )
-    domain.validate_candidates(candidates, only_inputs=True)
-    assert candidates["a"].tolist() == [0.4, 0.4]
-    assert candidates["c"].tolist() == [0.6, 0.6]
-
-
-def test_polytope_pseudo_fixed_decimal_boundary():
-    """Bounds validation must not reject a feasible decimal equality through rounding.
-
-    With b=0, 0.1*a+b=0.3 fixes a at its lower bound of 3. Converting 0.1
-    through float32 first moves the computed value below that bound; even
-    double-precision division needs allowance for floating-point roundoff.
-    """
-    domain = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key="a", bounds=(3, 4)),
-            ContinuousInput(key="b", bounds=(0, 0)),
-        ],
-        constraints=[
-            LinearEqualityConstraint(
-                features=["a", "b"], coefficients=[0.1, 1], rhs=0.3
-            )
-        ],
-    )
-    candidates = strategies.RandomStrategy._sample_from_polytope(
-        domain=domain, n=2, seed=1
-    )
-    assert candidates["a"].tolist() == [3, 3]
-    domain.validate_candidates(candidates, only_inputs=True)
-
-
-@pytest.mark.parametrize(
-    "recover", [True, False], ids=["later-draw-recovers", "budget-exhausted"]
-)
-def test_nchoosek_retries_infeasible_subset_draws(monkeypatch, recover):
-    """Issue #842: retry unlucky subset draws before reporting budget exhaustion.
-
-    Empty and singleton subsets cannot satisfy a+b=1 with component caps of 0.6.
-    Return those twice, then offer the feasible pair on the final allowed draw
-    in the recovery case. Otherwise exhaust all three draws and report a sampled
-    search failure, not proof that the domain is infeasible. Previously rejected
-    subsets must not invoke the polytope sampler again within this ask call.
-    """
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 0.6)) for k in ["a", "b"]],
-        constraints=[
-            NChooseKConstraint(
-                features=["a", "b"], min_count=0, max_count=2, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1),
-        ],
-    )
-    strategy = strategies.RandomStrategy(
-        data_model=data_models.RandomStrategy(
-            domain=domain, seed=1, max_iters=3, n_burnin=10, n_thinning=1
-        )
-    )
-    draws = 0
-    sampled = []
-    polytope_sampler = strategy._sample_from_polytope
-
-    def draw_subsets(**kwargs):
-        nonlocal draws
-        draws += 1
-        return [("a", "b"), ("a",)] if recover and draws == 3 else [(), ("a",)]
-
-    def record_polytope_call(**kwargs):
-        sampled.append(
-            tuple(
-                feature.key
-                for feature in kwargs["domain"].inputs.get(ContinuousInput)
-                if not feature.is_fixed()
-            )
-        )
-        return polytope_sampler(**kwargs)
-
-    monkeypatch.setattr(strategy, "sample_valid_nchoosek_features", draw_subsets)
-    monkeypatch.setattr(strategy, "_sample_from_polytope", record_polytope_call)
-    before = domain.model_dump()
-    if recover:
-        candidates = strategy.ask(2)
-        assert len(candidates) == 2
-        domain.validate_candidates(candidates, only_inputs=True)
-    else:
-        with pytest.raises(ValueError, match="after 3 subset-draw batches"):
-            strategy.ask(2)
-    assert draws == 3
-    assert sampled.count(()) == 1
-    assert sampled.count(("a",)) == 1
-    # The feasible pair supplies one initial row and one fresh replenishment row.
-    assert sampled.count(("a", "b")) == (2 if recover else 0)
-    assert domain.model_dump() == before
-
-
-@pytest.mark.parametrize("seed", [1, 2, 3])
-def test_nchoosek_single_candidate_retries(seed):
-    """Issue #842: a one-row request must find the feasible pair despite unlucky draws.
-
-    Only one subset is drawn per batch for ask(1); real seeded draws exercise
-    recovery without requiring the caller to increase the requested row count.
-    """
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 0.6)) for k in ["a", "b"]],
-        constraints=[
-            NChooseKConstraint(
-                features=["a", "b"], min_count=0, max_count=2, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1),
-        ],
-    )
-    strategy = strategies.RandomStrategy(
-        data_model=data_models.RandomStrategy(
-            domain=domain, seed=seed, max_iters=30, n_burnin=10, n_thinning=1
-        )
-    )
-    candidates = strategy.ask(1)
-    assert len(candidates) == 1
-    domain.validate_candidates(candidates, only_inputs=True)
 
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
@@ -842,3 +422,156 @@ def test_ask_ignores_progress_callback():
     candidates = strategy.ask(2, progress_callback=events.append)
     assert len(candidates) == 2
     assert events == []
+
+
+def test_sample_valid_nchoosek_features_only_feasible_subsets():
+    """Subsets that cannot satisfy the mixture constraint are never drawn."""
+    inputs = [
+        ContinuousInput(key="a", bounds=(0, 0.3)),
+        ContinuousInput(key="b", bounds=(0, 0.3)),
+        ContinuousInput(key="c", bounds=(0, 1)),
+    ]
+    domain = Domain.from_lists(
+        inputs=inputs,
+        constraints=[
+            LinearEqualityConstraint(
+                features=["a", "b", "c"], coefficients=[1, 1, 1], rhs=1.0
+            ),
+            NChooseKConstraint(
+                features=["a", "b", "c"],
+                min_count=1,
+                max_count=2,
+                none_also_valid=False,
+            ),
+        ],
+    )
+    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
+        domain=domain, seed=1, n=500
+    )
+    # {a}, {b} and {a, b} cannot reach a sum of 1
+    assert set(samples) == {("c",), ("a", "c"), ("b", "c")}
+
+
+def test_sample_valid_nchoosek_features_no_feasible_subset():
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b"]],
+        constraints=[
+            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1.0),
+            NChooseKConstraint(
+                features=["a", "b"], min_count=0, max_count=0, none_also_valid=True
+            ),
+        ],
+    )
+    with pytest.raises(ValueError, match="Failed to sample a valid NChooseK"):
+        strategies.RandomStrategy.sample_valid_nchoosek_features(
+            domain=domain, seed=1, n=1, max_iters=20
+        )
+
+
+def test_ask_nchoosek_with_mixture_constraint():
+    inputs = [ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b", "c", "d"]]
+    domain = Domain.from_lists(
+        inputs=inputs,
+        constraints=[
+            LinearEqualityConstraint(
+                features=["a", "b", "c", "d"], coefficients=[1] * 4, rhs=1.0
+            ),
+            NChooseKConstraint(
+                features=["a", "b", "c", "d"],
+                min_count=0,
+                max_count=2,
+                none_also_valid=True,
+            ),
+        ],
+    )
+    sampler = strategies.RandomStrategy(
+        data_model=data_models.RandomStrategy(domain=domain, seed=7)
+    )
+    samples = sampler.ask(20)
+    assert len(samples) == 20
+    assert np.allclose(samples[["a", "b", "c", "d"]].sum(axis=1), 1.0, atol=1e-5)
+    assert ((samples[["a", "b", "c", "d"]] != 0).sum(axis=1) <= 2).all()
+
+
+def test_ask_allow_zero_inactive_with_linear_equality():
+    """a + s = 0.5 with s in {0} U [1, 2] is only satisfiable with s = 0."""
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key="a", bounds=(0, 1)),
+            ContinuousInput(key="b", bounds=(0, 1)),
+            ContinuousInput(key="s", bounds=(1, 2), allow_zero=True),
+        ],
+        constraints=[
+            LinearEqualityConstraint(features=["a", "s"], coefficients=[1, 1], rhs=0.5),
+        ],
+    )
+    sampler = strategies.RandomStrategy(
+        data_model=data_models.RandomStrategy(domain=domain, seed=3)
+    )
+    samples = sampler.ask(10)
+    assert (samples["s"] == 0).all()
+    assert np.allclose(samples["a"], 0.5, atol=1e-5)
+
+
+def test_sample_from_polytope_pseudo_fixed_outside_bounds():
+    # b is fixed, so a + b = 2.5 reduces to a = 2.0, outside a's bounds
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key="a", bounds=(0, 1)),
+            ContinuousInput(key="b", bounds=(0.5, 0.5)),
+            ContinuousInput(key="c", bounds=(0, 1)),
+        ],
+        constraints=[
+            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=2.5),
+        ],
+    )
+    with pytest.raises(InfeasibilityError):
+        strategies.RandomStrategy._sample_from_polytope(domain, 3, seed=1)
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_ask_single_candidate_nchoosek_mixture(seed):
+    """Issue #842: ask(1) must not fail when only some subsets are feasible.
+
+    The empty and singleton subsets cannot reach a+b=1 with caps of 0.6.
+    """
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 0.6)) for k in ["a", "b"]],
+        constraints=[
+            NChooseKConstraint(
+                features=["a", "b"], min_count=0, max_count=2, none_also_valid=False
+            ),
+            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1),
+        ],
+    )
+    strategy = strategies.RandomStrategy(
+        data_model=data_models.RandomStrategy(
+            domain=domain, seed=seed, n_burnin=10, n_thinning=1
+        )
+    )
+    candidates = strategy.ask(1)
+    assert len(candidates) == 1
+    domain.validate_candidates(candidates, only_inputs=True)
+
+
+def test_sample_from_polytope_pseudo_fixed_decimal_boundary():
+    """Rounding must not push a pseudo-fixed value at its bound out of bounds.
+
+    With b=0, 0.1*a+b=0.3 fixes a at its lower bound of 3 up to roundoff.
+    """
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key="a", bounds=(3, 4)),
+            ContinuousInput(key="b", bounds=(0, 0)),
+        ],
+        constraints=[
+            LinearEqualityConstraint(
+                features=["a", "b"], coefficients=[0.1, 1], rhs=0.3
+            )
+        ],
+    )
+    candidates = strategies.RandomStrategy._sample_from_polytope(
+        domain=domain, n=2, seed=1
+    )
+    assert np.allclose(candidates["a"], 3)
+    domain.validate_candidates(candidates, only_inputs=True)

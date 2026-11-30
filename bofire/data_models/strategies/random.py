@@ -54,17 +54,13 @@ class RandomStrategy(Strategy):
     max_iters: PositiveInt = Field(
         default=1000,
         description="Maximal number of rounds of rejection sampling before the "
-        "strategy gives up. Under NChooseK constraints or `allow_zero` inputs, it "
-        "also bounds, separately, the number of batches of sets of active inputs "
-        "drawn until one is feasible under the linear constraints; exhausting it "
-        "raises an error but does not prove that the domain is infeasible.",
+        "strategy gives up.",
     )
     max_combinations: PositiveInt = Field(
         default=64,
-        description="Maximal number of distinct sets of active inputs drawn per "
-        "batch under NChooseK constraints or `allow_zero` inputs, capped by the "
-        "number of candidates asked for. More sets mix the combinations better, at "
-        "a higher cost.",
+        description="Maximal number of distinct sets of active inputs drawn per ask "
+        "under NChooseK constraints or `allow_zero` inputs. More sets mix the "
+        "combinations better, at a higher cost.",
     )
     nchoosek_max_iters: PositiveInt = Field(
         default=1000,

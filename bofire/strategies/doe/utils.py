@@ -36,6 +36,7 @@ from bofire.strategies.doe.utils_categorical_discrete import (
 )
 from bofire.strategies.progress import AskProgressCallback, scipy_progress_callback
 from bofire.strategies.random import RandomStrategy
+from bofire.utils.linear_feasibility import is_linearly_feasible
 
 
 CYIPOPT_AVAILABLE = importlib.util.find_spec("cyipopt") is not None
@@ -738,76 +739,6 @@ def _get_nchoosek_combined_patterns(
     return allowed_constraint_patterns
 
 
-def _is_linearly_feasible(
-    a_eq: np.ndarray,
-    b_eq: np.ndarray,
-    a_ub: np.ndarray,
-    b_ub: np.ndarray,
-    bounds: np.ndarray,
-) -> bool:
-    """Check whether one point within ``bounds`` satisfies all linear rows.
-
-    The rows are ``a_eq @ x == b_eq`` and ``a_ub @ x <= b_ub``; either set may
-    have zero rows. Each row is first checked on its own against the interval
-    it can attain within the bounds. A joint linear program is solved only when
-    there are several rows, since individually attainable rows can still
-    contradict one another.
-
-    Args:
-        a_eq: Equality coefficients, shape ``(n_eq, n_features)``.
-        b_eq: Equality right-hand sides, shape ``(n_eq,)``.
-        a_ub: Inequality coefficients, shape ``(n_ub, n_features)``.
-        b_ub: Inequality upper bounds, shape ``(n_ub,)``.
-        bounds: Lower and upper bound per feature, shape ``(n_features, 2)``.
-
-    Returns:
-        True if a feasible point exists, False if infeasibility is proven.
-
-    Raises:
-        RuntimeError: When the solver fails for a reason other than proven
-            infeasibility.
-    """
-    matrix = np.vstack([a_eq, a_ub])
-    rhs = np.concatenate([b_eq, b_ub])
-    n_eq = len(b_eq)
-
-    # Positive terms are smallest at lower bounds; negative terms at upper bounds.
-    # Separating them gives each row's attainable minimum and maximum.
-    positive = np.maximum(matrix, 0)
-    negative = np.minimum(matrix, 0)
-    minimum = positive @ bounds[:, 0] + negative @ bounds[:, 1]
-    maximum = positive @ bounds[:, 1] + negative @ bounds[:, 0]
-    # Inequalities need minimum <= rhs; equalities also need maximum >= rhs.
-    tolerance = 1e-7  # HiGHS' default primal feasibility tolerance.
-    if np.any(minimum > rhs + tolerance) or np.any(
-        maximum[:n_eq] < rhs[:n_eq] - tolerance
-    ):
-        return False
-    if len(rhs) == 1:
-        return True
-
-    # A zero objective asks only whether one point satisfies all rows together.
-    result = opt.linprog(
-        c=np.zeros(len(bounds)),
-        A_eq=a_eq if n_eq else None,
-        b_eq=b_eq if n_eq else None,
-        A_ub=a_ub if len(b_ub) else None,
-        b_ub=b_ub if len(b_ub) else None,
-        bounds=bounds,
-        method="highs",
-    )
-    if result.success:
-        return True
-    if result.status == 2:
-        return False
-    # Only proven infeasibility (status 2) justifies dropping a pattern;
-    # numerical or solver failures must not silently shrink the search.
-    raise RuntimeError(
-        f"Linear feasibility check failed: {result.message} "
-        f"(status {result.status})."
-    )
-
-
 def _filter_linearly_feasible_patterns(
     domain: Domain,
     patterns: list[tuple[int, ...]],
@@ -828,33 +759,12 @@ def _filter_linearly_feasible_patterns(
     if not patterns or not linear_constraints:
         return patterns
 
-    # Convert constraints once, in the same feature order used by the patterns.
-    n_features = len(domain.inputs)
-    equalities, equality_rhs, inequalities, inequality_rhs = [], [], [], []
-    for constraint in linear_constraints:
-        matrix, _, rhs = get_constraint_function_and_bounds(constraint, domain, 1)
-        if isinstance(constraint, LinearEqualityConstraint):
-            equalities.append(matrix[0])
-            equality_rhs.append(rhs[0])
-        else:
-            inequalities.append(matrix[0])
-            inequality_rhs.append(rhs[0])
-    a_eq = np.array(equalities, dtype=float).reshape(-1, n_features)
-    b_eq = np.array(equality_rhs, dtype=float)
-    a_ub = np.array(inequalities, dtype=float).reshape(-1, n_features)
-    b_ub = np.array(inequality_rhs, dtype=float)
-
-    bounds = np.array(
-        [feature.bounds for feature in domain.inputs.get(ContinuousInput)],
-        dtype=float,
-    )
+    keys = domain.inputs.get_keys()
     feasible = []
     for pattern in patterns:
-        # A pattern lists inactive features: pin those to zero in a fresh copy.
-        pattern_bounds = bounds.copy()
-        pattern_bounds[list(pattern)] = 0
+        # A pattern lists the indices of inactive features, pinned to zero.
         try:
-            if _is_linearly_feasible(a_eq, b_eq, a_ub, b_ub, pattern_bounds):
+            if is_linearly_feasible(domain, [keys[idx] for idx in pattern]):
                 feasible.append(pattern)
         except RuntimeError as error:
             raise RuntimeError(f"NChooseK pattern {pattern}: {error}") from error

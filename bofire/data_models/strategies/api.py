@@ -66,6 +66,8 @@ from bofire.data_models.strategies.stepwise.conditions import (
     AlwaysTrueCondition,
     AnyCondition,
     CombiCondition,
+    DistinguishableParameters,
+    DistinguishableValuesCondition,
     FeasibleExperimentCondition,
     NumberOfExperimentsCondition,
     StrategyHasConvergedCondition,
