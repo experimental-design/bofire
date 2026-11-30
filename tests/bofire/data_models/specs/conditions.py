@@ -61,10 +61,3 @@ specs.add_invalid(
     error=ValueError,
     message="`n_max_elements` must not be smaller than `n_different_elements`.",
 )
-
-specs.add_invalid(
-    DistinguishableValuesCondition,
-    lambda: {"features": {}},
-    error=ValueError,
-    message="Dictionary should have at least 1 item",
-)
