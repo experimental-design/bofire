@@ -282,3 +282,23 @@ def test_DistinguishableValuesCondition_n_max_elements_reached():
         match="Feature y1 shows only 1 distinguishable values among 3 observed",
     ):
         condition.evaluate(None, _sufficient_domain(), experiments)
+
+
+def test_DistinguishableValuesCondition_n_max_elements_reports_all_features():
+    # x is short without a cap and listed first; both capped features are reported
+    condition = data_models.DistinguishableValuesCondition(
+        features={
+            "x": data_models.DistinguishableParameters(
+                threshold=10.0, n_different_elements=2
+            ),
+            "y1": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=2, n_max_elements=3
+            ),
+            "y2": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=2, n_max_elements=3
+            ),
+        }
+    )
+    experiments = _sufficient_experiments([0, 1, 2], [0, 0, 0], y2=[0, 0, 0])
+    with pytest.raises(ValueError, match="(?s)Feature y1 .*\nFeature y2 "):
+        condition.evaluate(None, _sufficient_domain(), experiments)

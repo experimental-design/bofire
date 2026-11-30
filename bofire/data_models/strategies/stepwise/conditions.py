@@ -283,6 +283,8 @@ class DistinguishableValuesCondition(SingleCondition, EvaluateableCondition):
         if experiments is None:
             return True
         features = domain.inputs + domain.outputs
+        max_elements_exceeded = {}
+        all_distinguishable = True
         for key, params in self.features.items():
             values = experiments[key]
             if isinstance(
@@ -299,13 +301,16 @@ class DistinguishableValuesCondition(SingleCondition, EvaluateableCondition):
                     params.n_max_elements is not None
                     and n_observed >= params.n_max_elements
                 ):
-                    raise ValueError(
+                    max_elements_exceeded[key] = (
                         f"Feature {key} shows only {n_distinguishable} "
                         f"distinguishable values among {n_observed} observed "
                         f"values, but {params.n_different_elements} are required."
                     )
-                return True
-        return False
+                all_distinguishable = False
+
+        if len(max_elements_exceeded) > 0:
+            raise ValueError("\n".join(max_elements_exceeded.values()))
+        return not all_distinguishable
 
 
 class CombiCondition(Condition, EvaluateableCondition):
