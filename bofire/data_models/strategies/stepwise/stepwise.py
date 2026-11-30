@@ -84,6 +84,7 @@ class StepwiseStrategy(Strategy):
                 raise ValueError(
                     "`AlwaysTrueCondition` is only allowed for the last step.",
                 )
+            step.condition.validate_domain(self.domain)
         return self
 
     @classmethod
