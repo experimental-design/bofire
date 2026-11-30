@@ -1,6 +1,8 @@
 import warnings
 
+import numpy as np
 import pytest
+from botorch.exceptions.errors import InfeasibilityError
 from pandas.testing import assert_frame_equal
 
 import bofire.data_models.strategies.api as data_models
@@ -420,3 +422,108 @@ def test_ask_ignores_progress_callback():
     candidates = strategy.ask(2, progress_callback=events.append)
     assert len(candidates) == 2
     assert events == []
+
+
+def test_sample_valid_nchoosek_features_only_feasible_subsets():
+    """Subsets that cannot satisfy the mixture constraint are never drawn."""
+    inputs = [
+        ContinuousInput(key="a", bounds=(0, 0.3)),
+        ContinuousInput(key="b", bounds=(0, 0.3)),
+        ContinuousInput(key="c", bounds=(0, 1)),
+    ]
+    domain = Domain.from_lists(
+        inputs=inputs,
+        constraints=[
+            LinearEqualityConstraint(
+                features=["a", "b", "c"], coefficients=[1, 1, 1], rhs=1.0
+            ),
+            NChooseKConstraint(
+                features=["a", "b", "c"],
+                min_count=1,
+                max_count=2,
+                none_also_valid=False,
+            ),
+        ],
+    )
+    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
+        domain=domain, seed=1, n=500
+    )
+    # {a}, {b} and {a, b} cannot reach a sum of 1
+    assert set(samples) == {("c",), ("a", "c"), ("b", "c")}
+
+
+def test_sample_valid_nchoosek_features_no_feasible_subset():
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b"]],
+        constraints=[
+            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1.0),
+            NChooseKConstraint(
+                features=["a", "b"], min_count=0, max_count=0, none_also_valid=True
+            ),
+        ],
+    )
+    with pytest.raises(ValueError, match="Failed to sample a valid NChooseK"):
+        strategies.RandomStrategy.sample_valid_nchoosek_features(
+            domain=domain, seed=1, n=1, max_iters=20
+        )
+
+
+def test_ask_nchoosek_with_mixture_constraint():
+    inputs = [ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b", "c", "d"]]
+    domain = Domain.from_lists(
+        inputs=inputs,
+        constraints=[
+            LinearEqualityConstraint(
+                features=["a", "b", "c", "d"], coefficients=[1] * 4, rhs=1.0
+            ),
+            NChooseKConstraint(
+                features=["a", "b", "c", "d"],
+                min_count=0,
+                max_count=2,
+                none_also_valid=True,
+            ),
+        ],
+    )
+    sampler = strategies.RandomStrategy(
+        data_model=data_models.RandomStrategy(domain=domain, seed=7)
+    )
+    samples = sampler.ask(20)
+    assert len(samples) == 20
+    assert np.allclose(samples[["a", "b", "c", "d"]].sum(axis=1), 1.0, atol=1e-5)
+    assert ((samples[["a", "b", "c", "d"]] != 0).sum(axis=1) <= 2).all()
+
+
+def test_ask_allow_zero_inactive_with_linear_equality():
+    """a + s = 0.5 with s in {0} U [1, 2] is only satisfiable with s = 0."""
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key="a", bounds=(0, 1)),
+            ContinuousInput(key="b", bounds=(0, 1)),
+            ContinuousInput(key="s", bounds=(1, 2), allow_zero=True),
+        ],
+        constraints=[
+            LinearEqualityConstraint(features=["a", "s"], coefficients=[1, 1], rhs=0.5),
+        ],
+    )
+    sampler = strategies.RandomStrategy(
+        data_model=data_models.RandomStrategy(domain=domain, seed=3)
+    )
+    samples = sampler.ask(10)
+    assert (samples["s"] == 0).all()
+    assert np.allclose(samples["a"], 0.5, atol=1e-5)
+
+
+def test_sample_from_polytope_pseudo_fixed_outside_bounds():
+    # b is fixed, so a + b = 2.5 reduces to a = 2.0, outside a's bounds
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key="a", bounds=(0, 1)),
+            ContinuousInput(key="b", bounds=(0.5, 0.5)),
+            ContinuousInput(key="c", bounds=(0, 1)),
+        ],
+        constraints=[
+            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=2.5),
+        ],
+    )
+    with pytest.raises(InfeasibilityError):
+        strategies.RandomStrategy._sample_from_polytope(domain, 3, seed=1)
