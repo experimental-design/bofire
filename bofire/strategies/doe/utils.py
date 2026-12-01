@@ -9,7 +9,7 @@ from typing import List, Optional, Tuple, Union, cast, get_args
 import numpy as np
 import pandas as pd
 import scipy.optimize as opt
-from formulaic import Formula
+from formulaic import Formula, SimpleFormula
 from scipy import sparse
 
 from bofire.data_models.constraints.api import (
@@ -85,11 +85,16 @@ def formula_str_to_fully_continuous(
     formula = Formula(
         formula_str
     )  # formula casting for expansion of terms like (a+b)*(c+d)
+    if not isinstance(formula, SimpleFormula):
+        raise ValueError(
+            "formula_str_to_fully_continuous requires an unstructured formula."
+        )
+    terms = {str(term) for term in formula}
     for _input in inputs.get([DiscreteInput]):
         for k in range(
             2, len(_input.values) + 1
         ):  # arbitrary upper bound on number of levels of discrete input
-            if (len(_input.values) <= k) and (_input.key + f" ** {k}" in formula.root):
+            if (len(_input.values) <= k) and (_input.key + f" ** {k}" in terms):
                 warnings.warn(
                     f"Discrete input {_input.key} with {len(_input.values)} levels cannot represent a term of order {k} or higher.",
                     UserWarning,

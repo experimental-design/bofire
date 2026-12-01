@@ -1,5 +1,6 @@
 import importlib.util
 import sys
+import warnings
 from math import comb
 
 import numpy as np
@@ -1415,6 +1416,38 @@ def test_formula_str_does_not_match_discrete_levels_emmits_warning():
     ):
         formula_str_to_fully_continuous(
             formula_str=custom_formula,
+            inputs=inputs,
+        )
+
+
+def test_formula_str_to_fully_continuous_does_not_match_nested_power():
+    inputs = Inputs(
+        features=[
+            CategoricalInput(key="color", categories=["red", "blue"]),
+            DiscreteInput(key="pressure", values=[0, 1]),
+        ]
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        formula_str_to_fully_continuous(
+            formula_str="color + {pressure ** 2 + foo}",
+            inputs=inputs,
+        )
+
+    assert not any(
+        "Discrete input pressure" in str(warning.message) for warning in caught
+    )
+
+
+def test_formula_str_to_fully_continuous_rejects_structured_formula():
+    inputs = Inputs(
+        features=[
+            CategoricalInput(key="color", categories=["red", "blue"]),
+        ]
+    )
+    with pytest.raises(ValueError, match="formula_str_to_fully_continuous"):
+        formula_str_to_fully_continuous(
+            formula_str="y ~ color",
             inputs=inputs,
         )
 
