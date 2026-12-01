@@ -13,7 +13,7 @@ def test_mfhvkg_fidelity_selection():
     random_strategy = RandomStrategy.make(
         domain=benchmark.domain,
         fallback_sampler=SobolSampler(),
-        seed=42,
+        seed=2,
     )
 
     experiments = benchmark.f(random_strategy.ask(4), return_complete=True)
