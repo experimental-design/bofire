@@ -36,6 +36,7 @@ from bofire.strategies.doe.utils_categorical_discrete import (
 )
 from bofire.strategies.progress import AskProgressCallback, scipy_progress_callback
 from bofire.strategies.random import RandomStrategy
+from bofire.utils.linear_feasibility import is_linearly_feasible
 
 
 CYIPOPT_AVAILABLE = importlib.util.find_spec("cyipopt") is not None
@@ -741,17 +742,18 @@ def _get_nchoosek_combined_patterns(
 def _build_nchoosek_combined_patterns(
     domain: Domain,
 ) -> list[tuple[int, ...]]:
-    """Collect combined deactivation patterns.
+    """Collect combined deactivation patterns feasible under linear constraints.
 
     Args:
-        domain: Domain whose NChooseK constraints should be combined.
+        domain: Fully continuous domain whose NChooseK constraints should be combined.
 
     Returns:
-        A deduplicated list of inactive-index tuples.
+        A deduplicated list of inactive-index tuples. The domain is not modified.
 
     Raises:
-        ValueError: When no valid combined patterns exist (contradictory
-            constraints).
+        ValueError: When no combined pattern satisfies the NChooseK constraints,
+            input bounds, and linear constraints.
+        RuntimeError: When the linear feasibility solver fails unexpectedly.
     """
     result = list(set(_get_nchoosek_combined_patterns(domain)))
 
@@ -763,24 +765,46 @@ def _build_nchoosek_combined_patterns(
             "The overlapping constraints are contradictory."
         )
 
-    return result
+    keys = domain.inputs.get_keys()
+    feasible = [
+        pattern
+        for pattern in result
+        if is_linearly_feasible(domain, [keys[idx] for idx in pattern])
+    ]
+    if result and not feasible:
+        raise ValueError(
+            "No combined NChooseK patterns are feasible under the input bounds "
+            "and linear constraints."
+        )
+    return feasible
 
 
 def nchoosek_constraints_as_bounds(
     domain: Domain,
     n_experiments: int,
 ) -> list:
-    """Determines the bounds for the optimization problem that correspond to the NChooseK constraints of the domain.
+    """Build bounds that enforce the domain's NChooseK constraints.
 
     Args:
-        domain (Domain): Domain to find the bounds for.
-        n_experiments (int): number of experiments for the design to be determined.
+        domain: Domain with only continuous inputs.
+        n_experiments: Number of experiments in the design.
 
     Returns:
-        A list of tuples containing bounds that respect NChooseK constraints
-        imposed onto the decision variables.
+        Bounds that respect NChooseK constraints, with feasible patterns reused
+        across experiment slots. The domain is not modified.
 
+    Raises:
+        ValueError: If the domain contains non-continuous inputs.
     """
+    # Bounds are built per continuous input, but NChooseK patterns index all
+    # inputs. Only a fully continuous domain keeps the two aligned.
+    if len(domain.inputs.get(ContinuousInput)) != len(domain.inputs):
+        raise ValueError(
+            "nchoosek_constraints_as_bounds expects a fully continuous domain. "
+            "Discrete and categorical inputs must be relaxed to continuous "
+            "variables first, as DoEStrategy does via create_continuous_domain; "
+            "this function is not meant to be called directly with a mixed domain."
+        )
 
     # bounds without NChooseK constraints
     bounds = np.array(

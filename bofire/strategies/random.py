@@ -31,6 +31,7 @@ from bofire.data_models.features.api import (
 from bofire.data_models.samplers.api import AnySampler, UniformSampler
 from bofire.strategies.progress import AskProgressCallback
 from bofire.strategies.strategy import Strategy, make_strategy
+from bofire.utils.linear_feasibility import is_linearly_feasible
 from bofire.utils.torch_tools import (
     get_interpoint_constraints,
     get_linear_constraints,
@@ -198,32 +199,15 @@ class RandomStrategy(Strategy):
                     feat = domain.inputs.get_by_key(key=key)
                     assert isinstance(feat, ContinuousInput)
                     feat.bounds = [0.0, 0.0]
-                try:
-                    samples.append(
-                        self._sample_from_polytope(
-                            domain=domain,
-                            fallback_sampler=self.fallback_sampler,
-                            n_burnin=self.n_burnin,
-                            n_thinning=self.n_thinning,
-                            seed=self._get_seed(),
-                            n=count * sampling_multiplier,
-                        ),
-                    )
-                except InfeasibilityError:
-                    # The chosen subset, after pinning all other zeroable
-                    # features to zero, makes the reduced polytope
-                    # infeasible against the domain's linear constraints
-                    # (e.g. a mixture-sum equality that no subset of the
-                    # active features can satisfy). The polytope sampler's
-                    # interior-point solver is the authoritative
-                    # feasibility check; drop the combination and continue.
-                    continue
-            if not samples:
-                raise ValueError(
-                    "All sampled NChooseK subsets produced infeasible "
-                    "polytopes. Check the interaction between NChooseK and "
-                    "linear constraints (e.g. a mixture sum=1 forbids the "
-                    "empty subset)."
+                samples.append(
+                    self._sample_from_polytope(
+                        domain=domain,
+                        fallback_sampler=self.fallback_sampler,
+                        n_burnin=self.n_burnin,
+                        n_thinning=self.n_thinning,
+                        seed=self._get_seed(),
+                        n=count * sampling_multiplier,
+                    ),
                 )
             samples = pd.concat(samples, axis=0, ignore_index=True)
             return samples.sample(
@@ -262,6 +246,10 @@ class RandomStrategy(Strategy):
         subsets. When ``NChooseKConstraint``s share features, the per-group
         union may violate one of the constraints; in that case rejection
         sampling is used (up to ``max_iters`` attempts per drawn combination).
+        Subsets are also rejected when pinning all inactive zeroable features
+        to zero leaves no point within the input bounds that satisfies the
+        linear constraints, so every returned subset is feasible. The
+        resulting distribution is uniform over the feasible subsets.
 
         Args:
             domain: Domain to sample from.
@@ -275,8 +263,8 @@ class RandomStrategy(Strategy):
             A list of ``n`` sorted tuples of active feature keys.
 
         Raises:
-            ValueError: If a valid combination is not found within
-                ``max_iters`` attempts.
+            ValueError: If a valid and feasible combination is not found
+                within ``max_iters`` attempts.
         """
         rng = random.Random(seed)
         groups: List[Tuple[List[str], List[int], List[int]]] = []
@@ -290,9 +278,12 @@ class RandomStrategy(Strategy):
             weights = [math.comb(len(con.features), k) for k in ks]
             groups.append((con.features, ks, weights))
             con_feature_sets.append(set(con.features))
-        _, allow_zero_keys = RandomStrategy._get_zeroable_keys(domain)
+        nchoosek_keys, allow_zero_keys = RandomStrategy._get_zeroable_keys(domain)
         for key in allow_zero_keys:
             groups.append(([key], [0, 1], [1, 1]))
+        zeroable_keys = nchoosek_keys | allow_zero_keys
+        # Each distinct subset costs at most one feasibility solve.
+        feasible: Dict[frozenset, bool] = {}
 
         results: List[Tuple[str, ...]] = []
         for _ in range(n):
@@ -307,12 +298,19 @@ class RandomStrategy(Strategy):
                     for con, fset in zip(nchoosek_cons, con_feature_sets)
                 ):
                     continue
+                inactive = frozenset(zeroable_keys - active)
+                if inactive not in feasible:
+                    feasible[inactive] = is_linearly_feasible(domain, inactive)
+                if not feasible[inactive]:
+                    continue
                 results.append(tuple(sorted(active)))
                 break
             else:
                 raise ValueError(
                     f"Failed to sample a valid NChooseK combination after "
-                    f"{max_iters} attempts.",
+                    f"{max_iters} attempts. Check that the NChooseK constraints "
+                    f"are compatible with the input bounds and the linear "
+                    f"constraints (e.g. a mixture sum=1 forbids the empty subset).",
                 )
         return results
 
@@ -365,9 +363,16 @@ class RandomStrategy(Strategy):
             if (
                 len(eq[0]) == 1
             ):  # only one coefficient, so this is a pseudo fixed feature
-                fixed_features[domain.inputs.get_keys(ContinuousInput)[eq[0][0]]] = (
-                    float(eq[2] / eq[1][0])
-                )
+                key = domain.inputs.get_keys(ContinuousInput)[eq[0][0]]
+                value = float(eq[2] / eq[1][0])
+                feat = domain.inputs.get_by_key(key)
+                assert isinstance(feat, ContinuousInput)
+                if not feat.lower_bound - 1e-9 <= value <= feat.upper_bound + 1e-9:
+                    raise InfeasibilityError(
+                        f"Linear equality fixes `{key}` to {value}, which is outside "
+                        f"its bounds {list(feat.bounds)}."
+                    )
+                fixed_features[key] = value
             else:
                 cleaned_eqs.append(eq)
 
