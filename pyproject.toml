@@ -30,7 +30,7 @@ dependencies = [
     "pydantic>=2.5",
     "scipy>=1.7",
     "typing-extensions",
-    "formulaic==1.0.2",
+    "formulaic>=1.0.2,<1.1",
 ]
 
 [project.optional-dependencies]
