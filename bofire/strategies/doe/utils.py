@@ -787,16 +787,26 @@ def _build_nchoosek_combined_patterns(
 def nchoosek_constraints_as_bounds(
     domain: Domain,
     n_experiments: int,
+    rng: Optional[np.random.Generator] = None,
+    patterns: Optional[list[tuple[int, ...]]] = None,
 ) -> list:
     """Build bounds that enforce the domain's NChooseK constraints.
+
+    Every experiment gets one feasible pattern of inputs pinned to zero. The
+    patterns are drawn by cycling through a shuffled list, so no pattern repeats
+    before all have been used.
 
     Args:
         domain: Domain with only continuous inputs.
         n_experiments: Number of experiments in the design.
+        rng: Random generator for shuffling the patterns. Defaults to an
+            unseeded one.
+        patterns: The domain's feasible patterns, as returned by
+            ``_build_nchoosek_combined_patterns``. Pass them to avoid building
+            them again when drawing bounds repeatedly for the same domain.
 
     Returns:
-        Bounds that respect NChooseK constraints, with feasible patterns reused
-        across experiment slots. The domain is not modified.
+        Bounds that respect NChooseK constraints. The domain is not modified.
 
     Raises:
         ValueError: If the domain contains non-continuous inputs.
@@ -810,29 +820,28 @@ def nchoosek_constraints_as_bounds(
             "variables first, as DoEStrategy does via create_continuous_domain; "
             "this function is not meant to be called directly with a mixed domain."
         )
+    if rng is None:
+        rng = np.random.default_rng()
+    if patterns is None:
+        patterns = _build_nchoosek_combined_patterns(domain)
 
     # bounds without NChooseK constraints
     bounds = np.array(
         [p.bounds for p in domain.inputs.get(ContinuousInput)] * n_experiments,
     )
 
-    combined_patterns = _build_nchoosek_combined_patterns(domain)
-
-    if combined_patterns:
-        np.random.shuffle(combined_patterns)
-
+    if patterns:
         D = len(domain.inputs)
+        n_patterns = len(patterns)
+        order = rng.permutation(n_patterns)
         for i in range(n_experiments):
-            pattern = combined_patterns[i % len(combined_patterns)]
-            for idx in pattern:
+            if i > 0 and i % n_patterns == 0:
+                order = rng.permutation(n_patterns)
+            for idx in patterns[order[i % n_patterns]]:
                 bounds[idx + i * D, :] = [0, 0]
-            if i % len(combined_patterns) == (len(combined_patterns) - 1):
-                np.random.shuffle(combined_patterns)
 
     # convert bounds to list of tuples
-    bounds = [(b[0], b[1]) for b in bounds]
-
-    return bounds
+    return [(b[0], b[1]) for b in bounds]
 
 
 # BoFire's settings for pounce's limited-memory (L-BFGS) path. An explicit
