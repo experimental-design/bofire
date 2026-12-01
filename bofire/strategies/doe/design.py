@@ -11,7 +11,6 @@ from bofire.data_models.constraints.api import (
     NonlinearConstraint,
 )
 from bofire.data_models.domain.api import Domain
-from bofire.data_models.strategies.api import RandomStrategy as RandomStrategyDataModel
 from bofire.data_models.strategies.doe import DEFAULT_DOE_OPTIMIZER
 from bofire.strategies.doe.objective import Objective
 from bofire.strategies.doe.utils import (
@@ -184,21 +183,18 @@ def _sample_starting_designs(
     The first design does not depend on ``n_restarts``.
     """
     try:
-        sampler = RandomStrategy(
-            data_model=RandomStrategyDataModel(domain=domain, seed=seed)
-        )
+        sampler = RandomStrategy.make(domain=domain, seed=seed)
         return [
             sampler.ask(n_experiments, raise_validation_error=False)
             .to_numpy()
             .flatten()
             for _ in range(n_restarts)
         ]
-    except Exception as e:
-        warnings.warn(str(e))
+    except ValueError as e:
         warnings.warn(
-            "Sampling failed. Falling back to uniform sampling on input domain.\
-                      Providing a custom sampling strategy compatible with the problem can \
-                      possibly improve performance.",
+            f"Random sampling of the starting designs failed ({e}); sampling "
+            "uniformly within the input bounds instead, ignoring the constraints.",
+            UserWarning,
         )
     rng = np.random.default_rng(seed)
     seeds = [seed] + [int(s) for s in rng.integers(2**31, size=n_restarts - 1)]
