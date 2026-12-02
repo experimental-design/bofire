@@ -112,3 +112,21 @@ def test_nchoosek_residual_alignment_with_other_constraints():
         index=experiments.index,
     )
     pd.testing.assert_frame_equal(constraints(experiments), expected)
+
+
+@pytest.mark.parametrize(
+    "min_count,max_count,message",
+    [
+        (-1, 2, "min_count must be >= 0"),
+        (-2, -1, "min_count must be >= 0"),
+        (0, -1, "max_count must be >= 0"),
+    ],
+)
+def test_nchoosek_negative_counts_raise(min_count, max_count, message):
+    with pytest.raises(ValueError, match=message):
+        NChooseKConstraint(
+            features=["x1", "x2", "x3"],
+            min_count=min_count,
+            max_count=max_count,
+            none_also_valid=False,
+        )
