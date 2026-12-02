@@ -121,6 +121,7 @@ class DoEStrategy(Strategy):
             objective_function=objective_function,
             seed=self.seed,
             callback=progress_callback,
+            n_restarts=self._data_model.n_restarts,
         )
 
         # if cats or discrete var present, need to filture out all the aux vars and project back into original domain
@@ -289,6 +290,7 @@ class DoEStrategy(Strategy):
         criterion: AnyOptimalityCriterion | None = None,
         optimizer: DoEOptimizer | None = None,
         optimizer_options: Dict | None = None,
+        n_restarts: int | None = None,
         scip_params: Dict | None = None,
         return_fixed_candidates: bool | None = None,
     ) -> Self:
@@ -300,6 +302,8 @@ class DoEStrategy(Strategy):
             criterion: Optimality criterion for the strategy. Default is d-optimality.
             optimizer: NLP solver: "pounce" (default), "ipopt" or "scipy".
             optimizer_options: Options forwarded to the solver.
+            n_restarts: Number of solves from random starting designs; the best
+                design is returned.
             scip_params: Parameters for SCIP solver. SCIP is used to for backprojection of
                          discrete and categorical variables.
             return_fixed_candidates: Whether to return fixed candidates.

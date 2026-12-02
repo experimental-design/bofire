@@ -1602,3 +1602,26 @@ def test_doe_strategy_ask_with_each_optimizer(optimizer):
     candidates = DoEStrategy(data_model=data_model).ask(candidate_count=12)
     assert candidates.shape == (12, 3)
     assert domain.constraints.is_fulfilled(candidates, tol=1e-4).all()
+
+
+def test_doe_strategy_ask_passes_n_restarts(monkeypatch):
+    import bofire.strategies.doe_strategy as doe_strategy_module
+
+    calls = []
+    real_find_local_max = doe_strategy_module.find_local_max
+
+    def spy(*args, **kwargs):
+        calls.append(kwargs)
+        return real_find_local_max(*args, **kwargs)
+
+    monkeypatch.setattr(doe_strategy_module, "find_local_max", spy)
+    data_model = data_models.DoEStrategy(
+        domain=domain,
+        criterion=DOptimalityCriterion(formula="linear"),
+        n_restarts=2,
+        seed=42,
+    )
+    candidates = DoEStrategy(data_model=data_model).ask(candidate_count=12)
+    assert [c["n_restarts"] for c in calls] == [2]
+    assert candidates.shape == (12, 3)
+    assert domain.constraints.is_fulfilled(candidates, tol=1e-4).all()
