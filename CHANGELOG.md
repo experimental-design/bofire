@@ -6,6 +6,9 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
+### Fixed
+- Linear constraints reject coefficients that are all zero instead of evaluating to `inf`/`nan` (the constraint is normalized by the norm of its coefficients).
+
 ## [0.6.0] - 2026-12-02 - BREAKING
 
 ### Added

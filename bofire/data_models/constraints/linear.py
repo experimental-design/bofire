@@ -33,6 +33,13 @@ class LinearConstraint(IntrapointConstraint):
             )
         return self
 
+    @model_validator(mode="after")
+    def validate_coefficients_not_all_zero(self):
+        """Validate that at least one coefficient is non-zero, as the constraint is normalized by the norm of the coefficients."""
+        if not any(self.coefficients):
+            raise ValueError("at least one coefficient must be non-zero")
+        return self
+
     def validate_inputs(self, inputs: Inputs):
         keys = inputs.get_keys([ContinuousInput, DiscreteInput])
         for f in self.features:

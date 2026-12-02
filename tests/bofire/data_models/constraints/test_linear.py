@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 import tests.bofire.data_models.specs.api as specs
 from bofire.data_models.constraints.api import (
@@ -121,3 +122,22 @@ def test_linear_constraint_to_description_with_context():
         context="Safety limit",
     )
     assert c.to_description() == "1.0*x1 + 2.0*x2 <= 5.0 — Safety limit"
+
+
+@pytest.mark.parametrize(
+    "constraint_class",
+    [LinearEqualityConstraint, LinearInequalityConstraint],
+)
+def test_linear_constraint_all_zero_coefficients_raise(constraint_class):
+    with pytest.raises(ValueError, match="at least one coefficient must be non-zero"):
+        constraint_class(features=["x1", "x2"], coefficients=[0.0, 0.0], rhs=1.0)
+
+
+@pytest.mark.parametrize(
+    "constraint_class",
+    [LinearEqualityConstraint, LinearInequalityConstraint],
+)
+def test_linear_constraint_single_zero_coefficient_is_valid(constraint_class):
+    c = constraint_class(features=["x1", "x2"], coefficients=[0.0, 1.0], rhs=1.0)
+    df = pd.DataFrame({"x1": [5.0], "x2": [3.0]})
+    assert np.isfinite(c(df)).all()
