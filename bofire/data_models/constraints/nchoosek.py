@@ -79,6 +79,10 @@ class NChooseKConstraint(IntrapointConstraint):
     @model_validator(mode="after")
     def validate_counts(self):
         """Validates if the minimum and maximum of allowed features are smaller than the overall number of features."""
+        if self.min_count < 0:
+            raise ValueError("min_count must be >= 0")
+        if self.max_count < 0:
+            raise ValueError("max_count must be >= 0")
         if self.min_count > len(self.features):
             raise ValueError("min_count must be <= # of features")
         if self.max_count > len(self.features):
