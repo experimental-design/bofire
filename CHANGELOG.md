@@ -6,6 +6,8 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02 - BREAKING
+
 ### Added
 - To run the optional performance tests for filtering patterns with NChooseK constraints, set `BOFIRE_RUN_PERFORMANCE_TESTS=1` and run `pytest -q -s tests/bofire/strategies/doe/test_utils_performance.py`.
 - Samplers are data models: `UniformSampler()`, `SobolSampler(scramble, optimization)` and `LatinHypercubeSampler(scramble, optimization)` in `bofire.data_models.samplers.api`, with typed options instead of a free `sampler_kwargs` dict. They are immutable.
