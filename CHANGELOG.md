@@ -6,6 +6,9 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
+### Changed
+- The Tests workflow reports slow tests and prints a traceback when a test phase runs for 15 minutes. Manual runs can pass pytest arguments to the latest BoTorch job (#867).
+
 ## [0.6.0] - 2026-12-02 - BREAKING
 
 ### Added
