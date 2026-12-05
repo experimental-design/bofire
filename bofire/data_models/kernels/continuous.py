@@ -136,17 +136,30 @@ class SphericalLinearKernel(ARDKernel, LengthscaleKernel, ContinuousKernel):
     """
 
     type: Literal["SphericalLinearKernel"] = "SphericalLinearKernel"
-    bounds: Union[tuple[float, float], List[tuple[float, float]]] = Field(
-        default=(0.0, 1.0),
-        description="Range the inputs are rescaled from before projection onto the "
-        "sphere. A single pair applies to every input; a list gives one pair per input, "
-        "and is required when `ard` is disabled.",
+    bounds: Optional[
+        Union[
+            dict[str, tuple[float, float]],
+            tuple[float, float],
+            List[tuple[float, float]],
+        ]
+    ] = Field(
+        default=None,
+        description="Ranges used for projection onto the sphere. By default, each "
+        "non-fixed continuous input uses its declared range after input scaling. "
+        "Remaining dimensions default to (0, 1). A mapping overrides ranges by "
+        "scalar input feature key in the kernel's input space. A single pair "
+        "applies to every dimension, and a list specifies ranges in input order. "
+        "Use positional ranges for WedgeKernel embeddings.",
     )
 
     @model_validator(mode="after")
-    def validate_ard_bounds(self):
-        if not self.ard and not isinstance(self.bounds, list):
+    def validate_bounds(self):
+        if not self.ard and isinstance(self.bounds, tuple):
             raise ValueError(
                 "Cannot determine number of dimensions. If ard=False then list of bounds should have length equal to the input dimension."
             )
+        if isinstance(self.bounds, dict):
+            for key, (lower, upper) in self.bounds.items():
+                if not lower < upper:
+                    raise ValueError(f"Bounds for feature '{key}' must increase.")
         return self
