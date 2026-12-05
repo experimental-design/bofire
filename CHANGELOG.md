@@ -6,6 +6,9 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
+### Changed
+- `SphericalLinearKernel` derives default bounds from continuous inputs and scales them with the surrogate. Use a mapping keyed by feature to override individual bounds. Existing explicit pairs and lists keep their kernel-space meaning.
+
 ## [0.6.0] - 2026-12-02 - BREAKING
 
 ### Added

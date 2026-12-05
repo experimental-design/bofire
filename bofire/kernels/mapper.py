@@ -7,6 +7,11 @@ from botorch.models.kernels.downsampling import DownsamplingKernel
 from botorch.models.kernels.infinite_width_bnn import InfiniteWidthBNNKernel
 from botorch.models.kernels.positive_index import PositiveIndexKernel
 from botorch.models.map_saas import get_additive_map_saas_covar_module
+from botorch.models.transforms.input import (
+    ChainedInputTransform,
+    FilterFeatures,
+    InputTransform,
+)
 from gpytorch.kernels import IndexKernel
 from gpytorch.kernels import Kernel as GpytorchKernel
 
@@ -14,8 +19,9 @@ import bofire.data_models.kernels.api as data_models
 import bofire.priors.api as priors
 from bofire.data_models.domain.api import Inputs
 from bofire.data_models.encodings.api import DescriptorEncoding
-from bofire.data_models.features.api import CategoricalInput
+from bofire.data_models.features.api import CategoricalInput, ContinuousInput
 from bofire.data_models.priors.api import Positive
+from bofire.data_models.types import InputTransformSpecs
 from bofire.kernels.aggregation import PolynomialFeatureInteractionKernel
 from bofire.kernels.conditional import (
     WedgeKernel,
@@ -493,11 +499,18 @@ def map_WedgeKernel(
     base_kernel_data_model = data_model.base_kernel.model_copy(
         update={"features": None}
     )
+    # The spherical base kernel sees wedge coordinates, which have no
+    # correspondence to the surrogate's feature bounds.
+    base_mapper = (
+        None
+        if isinstance(base_kernel_data_model, data_models.SphericalLinearKernel)
+        else features_to_idx_mapper
+    )
     base_kernel = map(
         data_model=base_kernel_data_model,
         batch_shape=batch_shape,
         active_dims=base_kernel_active_dims,
-        features_to_idx_mapper=features_to_idx_mapper,
+        features_to_idx_mapper=base_mapper,
         **kwargs,
     )
     return WedgeKernel(
@@ -519,20 +532,108 @@ def map_WedgeKernel(
     )
 
 
+def _spherical_feature_indices(
+    resolve: Callable[[List[str]], List[int]],
+    input_transform: InputTransform | None,
+) -> Callable[[List[str]], List[int]]:
+    # BoFire applies feature filters after constructing and scaling columns.
+    transforms = (
+        input_transform.values()
+        if isinstance(input_transform, ChainedInputTransform)
+        else [input_transform]
+    )
+    filters = [
+        {
+            column: index
+            for index, column in enumerate(transform.feature_indices.tolist())
+        }
+        for transform in transforms
+        if isinstance(transform, FilterFeatures) and transform.transform_on_train
+    ]
+    if not filters:
+        return resolve
+
+    def resolve_filtered(keys: List[str]) -> List[int]:
+        indices = resolve(keys)
+        for positions in filters:
+            indices = [positions[index] for index in indices if index in positions]
+        return sorted(indices)
+
+    return resolve_filtered
+
+
 def map_SphericalLinearKernel(
     data_model: data_models.SphericalLinearKernel,
     batch_shape: torch.Size,
     active_dims: List[int],
     features_to_idx_mapper: Optional[Callable[[List[str]], List[int]]],
+    inputs: Inputs | None = None,
+    input_transform: InputTransform | None = None,
+    train_X: torch.Tensor | None = None,
+    input_preprocessing_specs: InputTransformSpecs | None = None,
     **kwargs,
 ) -> SphericalLinearKernel:
+    bounds = data_model.bounds
+    if (
+        bounds is None or isinstance(bounds, dict)
+    ) and features_to_idx_mapper is not None:
+        features_to_idx_mapper = _spherical_feature_indices(
+            features_to_idx_mapper, input_transform
+        )
     active_dims = _compute_active_dims(data_model, active_dims, features_to_idx_mapper)
+    if bounds is None or isinstance(bounds, dict):
+        by_dim: dict[int, tuple[float, float]] = {}
+        if inputs is not None and features_to_idx_mapper is not None:
+            domain_bounds = {}
+            for feature in inputs.get(ContinuousInput):
+                indices = features_to_idx_mapper([feature.key])
+                if (
+                    len(indices) == 1
+                    and indices[0] in active_dims
+                    and not feature.is_fixed()
+                ):
+                    domain_bounds[feature.key] = (
+                        indices[0],
+                        (feature.lower_bound, feature.upper_bound),
+                    )
+            if domain_bounds and input_transform is not None:
+                assert train_X is not None and input_preprocessing_specs is not None
+                # Use a valid encoded row for columns that the kernel does not use.
+                # Preprocessing applies the fitted scaling without relearning it.
+                endpoints = train_X[:1].expand(2, -1).clone()
+                for key, (_, pair) in domain_bounds.items():
+                    (original_index,) = inputs.get_feature_indices(
+                        specs=input_preprocessing_specs, feature_keys=[key]
+                    )
+                    endpoints[:, original_index] = endpoints.new_tensor(pair)
+                with torch.no_grad():
+                    endpoints = input_transform.preprocess_transform(endpoints)
+                by_dim = {
+                    index: (endpoints[0, index].item(), endpoints[1, index].item())
+                    for index, _ in domain_bounds.values()
+                }
+            else:
+                by_dim = dict(domain_bounds.values())
+
+        for key, pair in (bounds or {}).items():
+            if features_to_idx_mapper is None:
+                raise ValueError("Keyed bounds require feature indices.")
+            try:
+                indices = features_to_idx_mapper([key])
+            except KeyError:
+                raise ValueError(f"Unknown bounds feature '{key}'.") from None
+            if len(indices) != 1 or indices[0] not in active_dims:
+                raise ValueError(
+                    f"Bounds feature '{key}' must be an active scalar input."
+                )
+            by_dim[indices[0]] = pair
+        bounds = [by_dim.get(index, (0.0, 1.0)) for index in active_dims]
     return SphericalLinearKernel(
         batch_shape=batch_shape,
         ard_num_dims=len(active_dims) if data_model.ard else None,
         active_dims=active_dims,
         **_lengthscale(data_model, d=len(active_dims)),
-        bounds=data_model.bounds,
+        bounds=bounds,
     )
 
 
