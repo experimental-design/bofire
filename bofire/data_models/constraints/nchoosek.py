@@ -2,7 +2,7 @@ from typing import Dict, Literal, Union
 
 import numpy as np
 import pandas as pd
-from pydantic import Field, model_validator
+from pydantic import Field, NonNegativeInt, model_validator
 
 from bofire.data_models.constraints.constraint import IntrapointConstraint
 from bofire.data_models.domain.features import Inputs
@@ -29,10 +29,10 @@ class NChooseKConstraint(IntrapointConstraint):
     """
 
     type: Literal["NChooseKConstraint"] = "NChooseKConstraint"
-    min_count: int = Field(
+    min_count: NonNegativeInt = Field(
         description="Minimal number of non-zero/active feature values.",
     )
-    max_count: int = Field(
+    max_count: NonNegativeInt = Field(
         description="Maximum number of non-zero/active feature values.",
     )
     none_also_valid: bool = Field(
@@ -79,10 +79,6 @@ class NChooseKConstraint(IntrapointConstraint):
     @model_validator(mode="after")
     def validate_counts(self):
         """Validates if the minimum and maximum of allowed features are smaller than the overall number of features."""
-        if self.min_count < 0:
-            raise ValueError("min_count must be >= 0")
-        if self.max_count < 0:
-            raise ValueError("max_count must be >= 0")
         if self.min_count > len(self.features):
             raise ValueError("min_count must be <= # of features")
         if self.max_count > len(self.features):
