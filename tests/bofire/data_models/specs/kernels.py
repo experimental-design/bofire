@@ -428,6 +428,26 @@ specs.add_valid(
         "conditions": [],
     },
 )
+specs.add_invalid(
+    kernels.WedgeKernel,
+    lambda: {
+        "base_kernel": kernels.SphericalLinearKernel().model_dump(),
+        "ard": True,
+        "conditions": [],
+    },
+    error=ValueError,
+    message="does not support a SphericalLinearKernel as base_kernel",
+)
+specs.add_invalid(
+    kernels.SphericalLinearKernel,
+    lambda: {
+        "ard": True,
+        "features": None,
+        "bounds": {"x": (1.0, 0.0)},
+    },
+    error=ValueError,
+    message="monotonically increasing",
+)
 specs.add_valid(
     kernels.DownsamplingKernel,
     lambda: {

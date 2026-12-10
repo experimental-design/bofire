@@ -2,7 +2,7 @@ from typing import Dict, Literal, Union
 
 import numpy as np
 import pandas as pd
-from pydantic import Field, model_validator
+from pydantic import Field, NonNegativeInt, model_validator
 
 from bofire.data_models.constraints.constraint import IntrapointConstraint
 from bofire.data_models.domain.features import Inputs
@@ -29,10 +29,10 @@ class NChooseKConstraint(IntrapointConstraint):
     """
 
     type: Literal["NChooseKConstraint"] = "NChooseKConstraint"
-    min_count: int = Field(
+    min_count: NonNegativeInt = Field(
         description="Minimal number of non-zero/active feature values.",
     )
-    max_count: int = Field(
+    max_count: NonNegativeInt = Field(
         description="Maximum number of non-zero/active feature values.",
     )
     none_also_valid: bool = Field(

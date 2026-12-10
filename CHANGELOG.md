@@ -7,7 +7,10 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 ## [Unreleased]
 
 ### Changed
-- `SphericalLinearKernel` derives default bounds from continuous inputs and scales them with the surrogate. Use a mapping keyed by feature to override individual bounds. Existing explicit pairs and lists keep their kernel-space meaning.
+- `SphericalLinearKernel` derives default bounds from continuous inputs and scales them with the surrogate. Use a mapping keyed by feature to override individual bounds. Existing explicit pairs and lists keep their kernel-space meaning. `WedgeKernel` rejects a `SphericalLinearKernel` as `base_kernel`.
+
+### Fixed
+- `NChooseKConstraint` rejects negative `min_count` and `max_count` instead of silently accepting a constraint that no point can satisfy.
 
 ## [0.6.0] - 2026-12-02 - BREAKING
 

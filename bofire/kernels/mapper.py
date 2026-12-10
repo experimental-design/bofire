@@ -499,18 +499,11 @@ def map_WedgeKernel(
     base_kernel_data_model = data_model.base_kernel.model_copy(
         update={"features": None}
     )
-    # The spherical base kernel sees wedge coordinates, which have no
-    # correspondence to the surrogate's feature bounds.
-    base_mapper = (
-        None
-        if isinstance(base_kernel_data_model, data_models.SphericalLinearKernel)
-        else features_to_idx_mapper
-    )
     base_kernel = map(
         data_model=base_kernel_data_model,
         batch_shape=batch_shape,
         active_dims=base_kernel_active_dims,
-        features_to_idx_mapper=base_mapper,
+        features_to_idx_mapper=features_to_idx_mapper,
         **kwargs,
     )
     return WedgeKernel(
@@ -532,11 +525,16 @@ def map_WedgeKernel(
     )
 
 
-def _spherical_feature_indices(
-    resolve: Callable[[List[str]], List[int]],
+def _filtered_features_to_idx_mapper(
+    features_to_idx_mapper: Callable[[List[str]], List[int]],
     input_transform: InputTransform | None,
 ) -> Callable[[List[str]], List[int]]:
-    # BoFire applies feature filters after constructing and scaling columns.
+    """Wrap `features_to_idx_mapper` so that it accounts for `FilterFeatures`.
+
+    `features_to_idx_mapper` returns column indices before any `FilterFeatures`
+    transform in `input_transform` is applied. The returned mapper returns the
+    column indices after these filters and drops features that a filter removes.
+    """
     transforms = (
         input_transform.values()
         if isinstance(input_transform, ChainedInputTransform)
@@ -551,15 +549,15 @@ def _spherical_feature_indices(
         if isinstance(transform, FilterFeatures) and transform.transform_on_train
     ]
     if not filters:
-        return resolve
+        return features_to_idx_mapper
 
-    def resolve_filtered(keys: List[str]) -> List[int]:
-        indices = resolve(keys)
+    def filtered_features_to_idx_mapper(keys: List[str]) -> List[int]:
+        indices = features_to_idx_mapper(keys)
         for positions in filters:
             indices = [positions[index] for index in indices if index in positions]
         return sorted(indices)
 
-    return resolve_filtered
+    return filtered_features_to_idx_mapper
 
 
 def map_SphericalLinearKernel(
@@ -577,7 +575,7 @@ def map_SphericalLinearKernel(
     if (
         bounds is None or isinstance(bounds, dict)
     ) and features_to_idx_mapper is not None:
-        features_to_idx_mapper = _spherical_feature_indices(
+        features_to_idx_mapper = _filtered_features_to_idx_mapper(
             features_to_idx_mapper, input_transform
         )
     active_dims = _compute_active_dims(data_model, active_dims, features_to_idx_mapper)
