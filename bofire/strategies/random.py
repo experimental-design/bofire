@@ -4,7 +4,6 @@ import random
 import warnings
 from collections import Counter
 from copy import deepcopy
-from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple, cast
 
 import numpy as np
@@ -41,141 +40,113 @@ from bofire.utils.torch_tools import (
 )
 
 
-@dataclass(frozen=True)
-class _NChooseKGroup:
-    """Features of which the number of active ones must lie in ``counts``.
-
-    One group per ``NChooseKConstraint`` and one per ``allow_zero`` input that is
-    not part of any of them. ``counts`` is ordered as the draws expect it.
-    """
-
-    features: Tuple[str, ...]
-    counts: Tuple[int, ...]
+# An NChooseK group: features and the allowed numbers of active ones among them.
+_Group = Tuple[Tuple[str, ...], Tuple[int, ...]]
+# Groups linked by shared features: the shared features, every subset of them that
+# can be active, and the cumulative number of valid sets agreeing with each subset.
+_Overlap = Tuple[set[str], List[frozenset], List[int]]
 
 
-@dataclass(frozen=True)
-class _OverlappingGroups:
-    """Groups linked by shared features, with every on/off assignment of the
-    shared features that leaves at least one allowed set, weighted by the number
-    of allowed sets agreeing with it."""
-
-    shared: Tuple[str, ...]
-    assignments: Tuple[Tuple[bool, ...], ...]
-    weights: Tuple[int, ...]
-
-
-def _nchoosek_groups(domain: Domain) -> List[_NChooseKGroup]:
+def _nchoosek_groups(domain: Domain) -> List[_Group]:
+    """One group per NChooseK constraint, and one per `allow_zero` input outside
+    of them."""
     groups = []
     for con in domain.constraints.get(NChooseKConstraint):
         assert isinstance(con, NChooseKConstraint)
         counts = list(range(con.min_count, con.max_count + 1))
         if con.none_also_valid and 0 not in counts:
             counts.insert(0, 0)
-        groups.append(_NChooseKGroup(tuple(con.features), tuple(counts)))
+        groups.append((tuple(con.features), tuple(counts)))
     _, allow_zero_keys = RandomStrategy._get_zeroable_keys(domain)
-    # sorted, so that draws do not depend on the iteration order of a set
-    for key in sorted(allow_zero_keys):
-        groups.append(_NChooseKGroup((key,), (0, 1)))
+    groups += [((key,), (0, 1)) for key in sorted(allow_zero_keys)]
     return groups
 
 
-def _free_counts(group: _NChooseKGroup, n_free: int, n_active: int) -> List[int]:
-    """Numbers of a group's own features that can be active, given ``n_active``
-    of its shared features are active."""
-    return [k - n_active for k in group.counts if 0 <= k - n_active <= n_free]
+def _free_counts(counts: Tuple[int, ...], n_free: int, n_active: int) -> List[int]:
+    """How many of a group's own features can be active when `n_active` of its
+    shared features are."""
+    return [k - n_active for k in counts if 0 <= k - n_active <= n_free]
 
 
-def _overlapping_groups(
-    groups: List[_NChooseKGroup],
-) -> Dict[int, _OverlappingGroups]:
-    """Finds the groups sharing features, keyed by the index of each group.
+def _overlaps(groups: List[_Group]) -> Tuple[List[_Overlap], Dict[int, int]]:
+    """Weights the active subsets of the features shared between groups.
+
+    Returns:
+        The overlaps, and the index of its overlap for every group that shares
+        features with another one.
 
     Raises:
-        ValueError: If overlapping groups leave no allowed set.
+        ValueError: If groups sharing features admit no valid set together.
     """
-    parent = list(range(len(groups)))
+    linked: List[Tuple[set[str], List[int]]] = []  # (features, group indices)
+    for i, (features, _) in enumerate(groups):
+        touching = [c for c in linked if c[0] & set(features)]
+        merged = (set(features), [i])
+        for c in touching:
+            linked.remove(c)
+            merged[0].update(c[0])
+            merged[1].extend(c[1])
+        linked.append(merged)
 
-    def root(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    owner: Dict[str, int] = {}
-    for i, group in enumerate(groups):
-        for key in group.features:
-            if key in owner:
-                parent[root(i)] = root(owner[key])
-            else:
-                owner[key] = i
-    components: Dict[int, List[int]] = {}
-    for i in range(len(groups)):
-        components.setdefault(root(i), []).append(i)
-
-    overlapping: Dict[int, _OverlappingGroups] = {}
-    for members in components.values():
+    overlaps: List[_Overlap] = []
+    group_overlap: Dict[int, int] = {}
+    for _, members in linked:
         if len(members) == 1:
             continue
-        seen: Counter = Counter(key for i in members for key in groups[i].features)
-        shared = tuple(key for key in seen if seen[key] > 1)
-        assignments, weights = [], []
-        for assignment in itertools.product((False, True), repeat=len(shared)):
-            active = {key for key, on in zip(shared, assignment) if on}
+        seen = Counter(key for i in members for key in groups[i][0])
+        shared = sorted(key for key, n in seen.items() if n > 1)
+        subsets, cum_weights, total = [], [], 0
+        for on in itertools.product((False, True), repeat=len(shared)):
+            active = frozenset(key for key, flag in zip(shared, on) if flag)
             weight = 1
             for i in members:
-                features = groups[i].features
-                n_free = sum(key not in shared for key in features)
-                n_active = sum(key in active for key in features)
+                features, counts = groups[i]
+                n_free = sum(seen[key] == 1 for key in features)
+                n_active = len(active.intersection(features))
                 weight *= sum(
-                    math.comb(n_free, j)
-                    for j in _free_counts(groups[i], n_free, n_active)
+                    math.comb(n_free, j) for j in _free_counts(counts, n_free, n_active)
                 )
-            if weight > 0:
-                assignments.append(assignment)
-                weights.append(weight)
-        if not assignments:
+            if weight:
+                total += weight
+                subsets.append(active)
+                cum_weights.append(total)
+        if not subsets:
             raise ValueError(
                 "The NChooseK constraints contradict each other: no set of active "
                 "features satisfies all of them."
             )
-        component = _OverlappingGroups(shared, tuple(assignments), tuple(weights))
         for i in members:
-            overlapping[i] = component
-    return overlapping
+            group_overlap[i] = len(overlaps)
+        overlaps.append((set(shared), subsets, cum_weights))
+    return overlaps, group_overlap
 
 
 def _draw_active_features(
-    groups: List[_NChooseKGroup],
-    overlapping: Dict[int, _OverlappingGroups],
+    groups: List[_Group],
+    overlaps: List[_Overlap],
+    group_overlap: Dict[int, int],
     rng: random.Random,
 ) -> set[str]:
-    """Draws a set of active features uniformly from all sets that satisfy every
-    group."""
+    """Draws a set of active features uniformly from all valid sets.
+
+    The active shared features of each overlap are drawn first, weighted by the
+    number of valid sets agreeing with them; then every group draws how many and
+    which of its own features are active.
+    """
     active: set[str] = set()
-    drawn: Dict[int, set[str]] = {}
-    for i, group in enumerate(groups):
-        component = overlapping.get(i)
-        if component is None:
-            k = rng.choices(
-                group.counts,
-                weights=[math.comb(len(group.features), k) for k in group.counts],
-                k=1,
-            )[0]
-            active.update(rng.sample(group.features, k))
-            continue
-        if id(component) not in drawn:
-            assignment = rng.choices(
-                component.assignments, weights=component.weights, k=1
-            )[0]
-            drawn[id(component)] = {
-                key for key, on in zip(component.shared, assignment) if on
-            }
-            active.update(drawn[id(component)])
-        shared_active = drawn[id(component)]
-        free = [key for key in group.features if key not in component.shared]
-        n_active = sum(key in shared_active for key in group.features)
-        js = _free_counts(group, len(free), n_active)
-        j = rng.choices(js, weights=[math.comb(len(free), j) for j in js], k=1)[0]
+    drawn: Dict[int, frozenset] = {}
+    for i, (features, counts) in enumerate(groups):
+        shared: set[str] = set()
+        if i in group_overlap:
+            o = group_overlap[i]
+            shared, subsets, cum_weights = overlaps[o]
+            if o not in drawn:
+                drawn[o] = rng.choices(subsets, cum_weights=cum_weights)[0]
+                active |= drawn[o]
+        free = [key for key in features if key not in shared]
+        n_active = len(active.intersection(features)) if shared else 0
+        js = _free_counts(counts, len(free), n_active)
+        j = rng.choices(js, weights=[math.comb(len(free), j) for j in js])[0]
         active.update(rng.sample(free, j))
     return active
 
@@ -403,7 +374,7 @@ class RandomStrategy(Strategy):
         """
         rng = random.Random(seed)
         groups = _nchoosek_groups(domain)
-        overlapping = _overlapping_groups(groups)
+        overlaps, group_overlap = _overlaps(groups)
         nchoosek_keys, allow_zero_keys = RandomStrategy._get_zeroable_keys(domain)
         zeroable_keys = nchoosek_keys | allow_zero_keys
         # Each distinct subset costs at most one feasibility solve.
@@ -412,7 +383,7 @@ class RandomStrategy(Strategy):
         results: List[Tuple[str, ...]] = []
         for _ in range(n):
             for _ in range(max_iters):
-                active = _draw_active_features(groups, overlapping, rng)
+                active = _draw_active_features(groups, overlaps, group_overlap, rng)
                 inactive = frozenset(zeroable_keys - active)
                 if inactive not in feasible:
                     feasible[inactive] = is_linearly_feasible(domain, inactive)
