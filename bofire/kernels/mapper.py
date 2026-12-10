@@ -499,11 +499,18 @@ def map_WedgeKernel(
     base_kernel_data_model = data_model.base_kernel.model_copy(
         update={"features": None}
     )
+    # The spherical base kernel sees wedge coordinates, which have no
+    # correspondence to the surrogate's feature bounds.
+    base_mapper = (
+        None
+        if isinstance(base_kernel_data_model, data_models.SphericalLinearKernel)
+        else features_to_idx_mapper
+    )
     base_kernel = map(
         data_model=base_kernel_data_model,
         batch_shape=batch_shape,
         active_dims=base_kernel_active_dims,
-        features_to_idx_mapper=features_to_idx_mapper,
+        features_to_idx_mapper=base_mapper,
         **kwargs,
     )
     return WedgeKernel(

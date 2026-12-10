@@ -436,7 +436,7 @@ specs.add_invalid(
         "conditions": [],
     },
     error=ValueError,
-    message="does not support a SphericalLinearKernel as base_kernel",
+    message="requires explicit bounds as a pair or a list of pairs",
 )
 specs.add_invalid(
     kernels.SphericalLinearKernel,
