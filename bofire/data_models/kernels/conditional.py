@@ -88,6 +88,14 @@ class WedgeKernel(ARDKernel, LengthscaleKernel, ConditionalEmbeddingKernel):
     @field_validator("base_kernel")
     @classmethod
     def validate_base_kernel(cls, base_kernel):
+        if isinstance(base_kernel, SphericalLinearKernel) and (
+            base_kernel.bounds is None or isinstance(base_kernel.bounds, dict)
+        ):
+            raise ValueError(
+                f"{cls.__name__} with a SphericalLinearKernel as base_kernel requires "
+                "explicit bounds as a pair or a list of pairs, since the bounds of "
+                "the embedded inputs cannot be derived from the features."
+            )
         lengthscale_attrs = ("lengthscale_prior", "lengthscale_constraint")
         for attr in lengthscale_attrs:
             if getattr(base_kernel, attr, None) is not None:

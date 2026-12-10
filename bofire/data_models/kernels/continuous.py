@@ -1,6 +1,6 @@
 from typing import List, Literal, Optional, Union
 
-from pydantic import Field, PositiveInt, model_validator
+from pydantic import Field, PositiveInt, TypeAdapter, model_validator
 
 from bofire.data_models.kernels.kernel import (
     ARDKernel,
@@ -8,6 +8,7 @@ from bofire.data_models.kernels.kernel import (
     LengthscaleKernel,
 )
 from bofire.data_models.priors.api import AnyPrior
+from bofire.data_models.types import Bounds
 
 
 class ContinuousKernel(FeatureSpecificKernel):
@@ -136,16 +137,21 @@ class SphericalLinearKernel(ARDKernel, LengthscaleKernel, ContinuousKernel):
     """
 
     type: Literal["SphericalLinearKernel"] = "SphericalLinearKernel"
-    bounds: Union[tuple[float, float], List[tuple[float, float]]] = Field(
-        default=(0.0, 1.0),
-        description="Range the inputs are rescaled from before projection onto the "
-        "sphere. A single pair applies to every input; a list gives one pair per input, "
-        "and is required when `ard` is disabled.",
+    bounds: Optional[Union[dict[str, Bounds], Bounds, List[Bounds]]] = Field(
+        default=None,
+        description="Lower and upper bounds of the input features. By default, use "
+        "the bounds defined by the feature (automatically accounting for any input "
+        "transforms). If dict, the mapping from feature key to bounds. If a single "
+        "pair, the bounds applied to all dimensions. If list, one bound pair per "
+        "dimension in input order. All bounds are in the input space of the kernel "
+        "(i.e., after a model's input transforms).",
     )
 
     @model_validator(mode="after")
-    def validate_ard_bounds(self):
-        if not self.ard and not isinstance(self.bounds, list):
+    def validate_bounds(self):
+        if not self.ard and TypeAdapter(Bounds).validator.isinstance_python(
+            self.bounds
+        ):
             raise ValueError(
                 "Cannot determine number of dimensions. If ard=False then list of bounds should have length equal to the input dimension."
             )
