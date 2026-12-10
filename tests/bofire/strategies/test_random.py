@@ -1,4 +1,6 @@
+import itertools
 import warnings
+from collections import Counter
 
 import numpy as np
 import pytest
@@ -575,3 +577,145 @@ def test_sample_from_polytope_pseudo_fixed_decimal_boundary():
     )
     assert np.allclose(candidates["a"], 3)
     domain.validate_candidates(candidates, only_inputs=True)
+
+
+def _brute_force_nchoosek_sets(keys, constraints):
+    """All active sets of `keys` that satisfy every NChooseK constraint, as
+    sorted tuples like those `sample_valid_nchoosek_features` returns."""
+    valid = []
+    for r in range(len(keys) + 1):
+        for subset in itertools.combinations(keys, r):
+            counts = [len(set(subset) & set(c.features)) for c in constraints]
+            if all(
+                (c.none_also_valid and n == 0) or c.min_count <= n <= c.max_count
+                for c, n in zip(constraints, counts)
+            ):
+                valid.append(tuple(sorted(subset)))
+    return valid
+
+
+def _assert_uniform(samples, support, rel_tol):
+    counts = Counter(samples)
+    assert set(counts) == set(support)
+    expected = len(samples) / len(support)
+    for subset in support:
+        assert abs(counts[subset] - expected) / expected < rel_tol, subset
+
+
+def test_sample_valid_nchoosek_features_uniform_with_overlap():
+    """Constraints sharing `b`: drawing `b` via either constraint must not make
+    `{b}` more likely than the other allowed sets."""
+    constraints = [
+        NChooseKConstraint(
+            features=["a", "b"], min_count=0, max_count=1, none_also_valid=True
+        ),
+        NChooseKConstraint(
+            features=["b", "c"], min_count=0, max_count=1, none_also_valid=True
+        ),
+    ]
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in "abc"],
+        constraints=constraints,
+    )
+    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
+        domain=domain, seed=0, n=10_000
+    )
+    support = _brute_force_nchoosek_sets(list("abc"), constraints)
+    assert len(support) == 5
+    _assert_uniform(samples, support, rel_tol=0.15)
+
+
+def test_sample_valid_nchoosek_features_tight_overlapping_chain():
+    """Four "exactly 2 of 6" constraints, each overlapping the next by four
+    features: few unions of independent draws satisfy all of them, but every
+    allowed set must still be drawn, uniformly."""
+    keys = [f"x{i}" for i in range(12)]
+    constraints = [
+        NChooseKConstraint(
+            features=keys[i : i + 6], min_count=2, max_count=2, none_also_valid=False
+        )
+        for i in (0, 2, 4, 6)
+    ]
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
+        constraints=constraints,
+    )
+    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
+        domain=domain, seed=0, n=10_200
+    )
+    support = _brute_force_nchoosek_sets(keys, constraints)
+    assert len(support) == 51
+    _assert_uniform(samples, support, rel_tol=0.3)
+
+
+def test_sample_valid_nchoosek_features_none_also_valid_with_overlap():
+    constraints = [
+        NChooseKConstraint(
+            features=["a", "b", "c"], min_count=2, max_count=2, none_also_valid=True
+        ),
+        NChooseKConstraint(
+            features=["c", "d"], min_count=1, max_count=1, none_also_valid=True
+        ),
+    ]
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in "abcd"],
+        constraints=constraints,
+    )
+    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
+        domain=domain, seed=0, n=5_000
+    )
+    support = _brute_force_nchoosek_sets(list("abcd"), constraints)
+    assert () in support
+    _assert_uniform(samples, support, rel_tol=0.2)
+
+
+def test_sample_valid_nchoosek_features_contradictory_constraints():
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in "ab"],
+        constraints=[
+            NChooseKConstraint(
+                features=["a", "b"], min_count=1, max_count=1, none_also_valid=False
+            ),
+            NChooseKConstraint(
+                features=["a", "b"], min_count=2, max_count=2, none_also_valid=False
+            ),
+        ],
+    )
+    with pytest.raises(ValueError, match="contradict"):
+        strategies.RandomStrategy.sample_valid_nchoosek_features(
+            domain=domain, seed=0, n=1
+        )
+
+
+def test_sample_valid_nchoosek_features_unchanged_without_overlap():
+    """Without shared features the draws, and therefore seeded results, are the
+    same as before overlapping constraints were sampled exactly."""
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=f"x{i}", bounds=(0, 1)) for i in range(6)]
+        + [ContinuousInput(key="z", bounds=(0.1, 1), allow_zero=True)],
+        constraints=[
+            NChooseKConstraint(
+                features=["x0", "x1", "x2"],
+                min_count=1,
+                max_count=2,
+                none_also_valid=False,
+            ),
+            NChooseKConstraint(
+                features=["x3", "x4", "x5"],
+                min_count=2,
+                max_count=2,
+                none_also_valid=True,
+            ),
+        ],
+    )
+    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
+        domain=domain, seed=7, n=6
+    )
+    assert samples == [
+        ("x0", "x3", "x5", "z"),
+        ("x0", "x3", "x5"),
+        ("x0",),
+        ("x0", "x2", "x3", "x5", "z"),
+        ("x0", "z"),
+        ("x2",),
+    ]

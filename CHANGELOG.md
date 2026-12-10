@@ -120,6 +120,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 - Register custom likelihoods with `bofire.data_models.likelihoods.api.register`.
 
 ### Fixed
+- `RandomStrategy` samples the active features of NChooseK constraints uniformly also when constraints share features. Before, sets made of shared features were drawn too often (43% instead of 20% for "at most 1 of {a, b}" with "at most 1 of {b, c}"), and tightly overlapping constraints could fail with "Failed to sample a valid NChooseK combination" although valid sets existed. Contradictory NChooseK constraints now raise a clear error. Seeded samples change only for domains whose NChooseK constraints share features.
 - `RandomStrategy` no longer draws NChooseK (and `allow_zero`) subsets that are infeasible under the input bounds and the linear constraints, e.g. a mixture constraint that the active features cannot satisfy. Infeasible subsets are rejected before sampling, and a domain without any feasible subset fails fast with a `ValueError` (#842).
 - Linear-constraint coefficients passed to BoTorch are constructed directly in solver precision, avoiding rounding through PyTorch's default dtype (#869).
 - Constrained objectives, such as sigmoid ones, were silently left out of `MultiplicativeAdditiveSoboStrategy`: neither combined nor used as constraints. With `WeightedScalarization`, they are either output constraints or part of the scalarization.
