@@ -249,8 +249,9 @@ class RandomStrategy(Strategy):
             A tuple ``(nchoosek_keys, allow_zero_singleton_keys)`` where
             ``nchoosek_keys`` are all feature keys appearing in any
             ``NChooseKConstraint`` and ``allow_zero_singleton_keys`` are the
-            keys of ``ContinuousInput``s with ``allow_zero=True`` that are
-            not already part of an ``NChooseKConstraint``.
+            keys of semi-continuous ``ContinuousInput``s (see
+            ``ContinuousInput.is_semicontinuous``) that are not already part of
+            an ``NChooseKConstraint``.
         """
         nchoosek_keys: set[str] = set()
         for constraint in domain.constraints.get(NChooseKConstraint):
@@ -260,7 +261,7 @@ class RandomStrategy(Strategy):
             feat.key
             for feat in domain.inputs.get(ContinuousInput)
             if isinstance(feat, ContinuousInput)
-            and feat.allow_zero
+            and feat.is_semicontinuous
             and feat.key not in nchoosek_keys
         }
         return nchoosek_keys, allow_zero_singleton_keys
