@@ -235,7 +235,9 @@ class WedgeKernel(Kernel):
         self.base_kernel = base_kernel
         if self.base_kernel.has_lengthscale:
             self.base_kernel.lengthscale = torch.tensor(1.0)
-            self.base_kernel.raw_lengthscale.requires_grad_(False)
+            raw_lengthscale = getattr(self.base_kernel, "raw_lengthscale", None)
+            if raw_lengthscale is not None:
+                raw_lengthscale.requires_grad_(False)
 
     @property
     def angle(self):

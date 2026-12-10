@@ -9,15 +9,46 @@ from bofire.data_models.constraints.condition import (
     ThresholdCondition,
 )
 from bofire.data_models.kernels.conditional import WedgeKernel
-from bofire.data_models.kernels.continuous import LinearKernel
+from bofire.data_models.kernels.continuous import LinearKernel, SphericalLinearKernel
 from bofire.kernels.conditional import (
     build_indicator_func,
     compute_base_kernel_active_dims,
 )
+from bofire.kernels.mapper import map as map_kernel
 
 
 def _get_features_to_idx_mapper(feats: list[str]) -> Callable[[list[str]], list[int]]:
     return lambda ks: list(map(feats.index, ks))
+
+
+@pytest.mark.parametrize("ard", [True, False])
+def test_wedge_with_spherical_base(ard):
+    data_model = WedgeKernel(
+        base_kernel=SphericalLinearKernel(
+            ard=ard, bounds=[(0.0, 1.0)] * 3, features=["f1", "f2"]
+        ),
+        conditions=[("f1", "indicator", NonZeroCondition())],
+    )
+    kernel = map_kernel(
+        data_model,
+        batch_shape=torch.Size(),
+        active_dims=[0, 1, 2],
+        features_to_idx_mapper=_get_features_to_idx_mapper(["f1", "f2", "indicator"]),
+    )
+    base_kernel = kernel.base_kernel
+    torch.testing.assert_close(
+        base_kernel.lengthscale, torch.ones_like(base_kernel.lengthscale)
+    )
+    assert not base_kernel.lengthscale.requires_grad
+    assert kernel.lengthscale.requires_grad
+
+    x = torch.tensor(
+        [[0.1, 0.2, 0.0], [0.9, 0.2, 0.0], [0.1, 0.2, 1.0], [0.9, 0.2, 1.0]]
+    )
+    covariance = kernel(x).to_dense()
+    assert torch.isfinite(covariance).all()
+    torch.testing.assert_close(covariance[0], covariance[1])
+    assert covariance[2, 3] < covariance[2, 2]
 
 
 def test_build_indicator_func():
