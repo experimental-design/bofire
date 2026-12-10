@@ -53,10 +53,10 @@ def _nchoosek_groups(domain: Domain) -> List[_Group]:
     groups = []
     for con in domain.constraints.get(NChooseKConstraint):
         assert isinstance(con, NChooseKConstraint)
-        counts = list(range(con.min_count, con.max_count + 1))
-        if con.none_also_valid and 0 not in counts:
-            counts.insert(0, 0)
-        groups.append((tuple(con.features), tuple(counts)))
+        counts = range(len(con.features) + 1)
+        groups.append(
+            (tuple(con.features), tuple(k for k in counts if con.count_is_valid(k)))
+        )
     _, allow_zero_keys = RandomStrategy._get_zeroable_keys(domain)
     groups += [((key,), (0, 1)) for key in sorted(allow_zero_keys)]
     return groups
