@@ -2,7 +2,7 @@ from typing import Any, Dict, Literal, Optional, Type, Union
 
 from formulaic import Formula
 from formulaic.errors import FormulaSyntaxError
-from pydantic import Field, field_validator
+from pydantic import Field, PositiveInt, field_validator
 
 from bofire.data_models.base import BaseModel
 from bofire.data_models.constraints.api import Constraint
@@ -196,8 +196,8 @@ class DoEStrategy(Strategy):
     domain's bounds and constraints. Categorical and discrete inputs are first
     relaxed to continuous ones and afterwards projected onto allowed values.
     Candidates set on the strategy are kept fixed and count towards the
-    criterion. The result is a local optimum from a random start, so designs
-    differ between seeds.
+    criterion. The result is the best of `n_restarts` local optima from random
+    starts, so designs differ between seeds.
 
     Examples:
         >>> DoEStrategy(
@@ -231,6 +231,15 @@ class DoEStrategy(Strategy):
             "`pounce` and `ipopt` these are Ipopt options such as `max_iter`, "
             "`tol` or `print_level`; for `scipy` only `max_iter` and "
             "`print_level` are used."
+        ),
+    )
+    n_restarts: PositiveInt = Field(
+        default=1,
+        description=(
+            "Number of solves from independent random starting designs. The best "
+            "design among those that satisfy the domain's constraints is "
+            "returned. More restarts make it less likely to end in a poor local "
+            "optimum, and each one adds a full solve to the runtime of `ask`."
         ),
     )
     scip_params: Optional[Dict] = Field(

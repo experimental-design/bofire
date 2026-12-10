@@ -1776,3 +1776,41 @@ def test_multi_nchoosek_bounds_known_patterns():
 
 if __name__ == "__main__":
     test_multi_nchoosek_bounds_known_patterns()
+
+
+def _nchoosek_mixture_domain():
+    keys = [f"x{i + 1}" for i in range(4)]
+    return Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
+        outputs=[ContinuousOutput(key="y")],
+        constraints=[
+            NChooseKConstraint(
+                features=keys, min_count=0, max_count=1, none_also_valid=True
+            )
+        ],
+    )
+
+
+def test_nchoosek_constraints_as_bounds_follow_rng():
+    domain = _nchoosek_mixture_domain()
+
+    def draw(seed):
+        return nchoosek_constraints_as_bounds(
+            domain, n_experiments=12, rng=np.random.default_rng(seed)
+        )
+
+    assert draw(0) == draw(0)
+    assert draw(0) != draw(1)
+
+
+def test_nchoosek_constraints_as_bounds_use_every_pattern_before_repeating():
+    domain = _nchoosek_mixture_domain()
+    bounds = np.array(
+        nchoosek_constraints_as_bounds(
+            domain, n_experiments=8, rng=np.random.default_rng(0)
+        )
+    ).reshape(8, 4, 2)
+    # with at most one of four inputs active, each pattern leaves one input free
+    free = [int(np.flatnonzero(b[:, 1] > 0)[0]) for b in bounds]
+    assert sorted(free[:4]) == [0, 1, 2, 3]
+    assert sorted(free[4:]) == [0, 1, 2, 3]
