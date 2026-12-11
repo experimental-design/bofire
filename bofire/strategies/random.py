@@ -44,6 +44,10 @@ from bofire.utils.torch_tools import (
 _Group = Tuple[Tuple[str, ...], Tuple[int, ...]]
 # Groups linked by shared features: the shared features, every subset of them that
 # can be active, and the cumulative number of valid sets agreeing with each subset.
+# Example: "at most 1 of {a, b}" and "at most 1 of {b, c}" share `b` and give
+#     ({"b"}, [frozenset(), frozenset({"b"})], [4, 5])
+# With `b` inactive, 4 valid sets remain ({}, {a}, {c}, {a, c}); with `b` active,
+# only {b} does, so the cumulative counts are 4 and 4 + 1 = 5.
 _Overlap = Tuple[set[str], List[frozenset], List[int]]
 
 
