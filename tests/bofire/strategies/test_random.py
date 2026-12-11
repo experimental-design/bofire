@@ -1,4 +1,5 @@
 import warnings
+from collections import Counter
 
 import numpy as np
 import pytest
@@ -575,3 +576,67 @@ def test_sample_from_polytope_pseudo_fixed_decimal_boundary():
     )
     assert np.allclose(candidates["a"], 3)
     domain.validate_candidates(candidates, only_inputs=True)
+
+
+def test_sample_valid_nchoosek_features_uniform_with_overlap():
+    """`b` is shared: drawing it via either constraint must not make `{b}` more
+    likely than the other four allowed sets."""
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in "abc"],
+        constraints=[
+            NChooseKConstraint(
+                features=["a", "b"], min_count=0, max_count=1, none_also_valid=True
+            ),
+            NChooseKConstraint(
+                features=["b", "c"], min_count=0, max_count=1, none_also_valid=True
+            ),
+        ],
+    )
+    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
+        domain=domain, seed=0, n=5_000
+    )
+    counts = Counter(samples)
+    assert set(counts) == {(), ("a",), ("b",), ("c",), ("a", "c")}
+    assert all(abs(n - 1_000) < 150 for n in counts.values())
+
+
+def test_sample_valid_nchoosek_features_tight_overlapping_constraints():
+    """Four "exactly 2 of 6" constraints, each overlapping the next by four
+    features: few combinations of independent per-constraint draws satisfy all
+    of them, yet valid sets exist."""
+    keys = [f"x{i}" for i in range(12)]
+    constraints = [
+        NChooseKConstraint(
+            features=keys[i : i + 6], min_count=2, max_count=2, none_also_valid=False
+        )
+        for i in (0, 2, 4, 6)
+    ]
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
+        constraints=constraints,
+    )
+    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
+        domain=domain, seed=0, n=100
+    )
+    for sample in samples:
+        assert all(
+            c.count_is_valid(len(set(sample) & set(c.features))) for c in constraints
+        )
+
+
+def test_sample_valid_nchoosek_features_contradictory_constraints():
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in "ab"],
+        constraints=[
+            NChooseKConstraint(
+                features=["a", "b"], min_count=1, max_count=1, none_also_valid=False
+            ),
+            NChooseKConstraint(
+                features=["a", "b"], min_count=2, max_count=2, none_also_valid=False
+            ),
+        ],
+    )
+    with pytest.raises(ValueError, match="contradict"):
+        strategies.RandomStrategy.sample_valid_nchoosek_features(
+            domain=domain, seed=0, n=1
+        )
