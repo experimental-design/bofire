@@ -90,6 +90,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ### Fixed
 - Both Wasserstein shape kernels use one scalar lengthscale and map dimensionality-scaled lengthscale priors with `d=1`, so refining the curve discretization no longer shifts the prior. Per-coordinate ARD is rejected, and `ExactWassersteinKernel` no longer averages extra lengthscales.
+- `ExactWassersteinKernel` gradients with respect to knot positions are exact. The merged grid of knot positions was detached, so autograd treated the segment widths as constants. Continuous acquisition optimization therefore followed wrong gradients, which caused failed optimizations (`gen_candidates_scipy`), retries and "not p.d." jitter warnings. Kernel values are unchanged.
 - `NChooseKConstraint` residual evaluation ignores unrelated experiment metadata and preserves row labels, avoiding object-dtype errors and misalignment when combined with other constraints. ([#855](https://github.com/experimental-design/bofire/issues/855))
 - `QparegoStrategy` draws independent Chebyshev scalarization weights for each candidate in a batch, instead of reusing one trade-off direction for the whole batch (#849). Baseline predictions and output constraints are shared across candidates.
 - Sigmoid and target-window objectives use stable sigmoid evaluations, preventing NaN acquisition gradients in saturated regions and preserving small rewards in decreasing tails. ([#853](https://github.com/experimental-design/bofire/issues/853))

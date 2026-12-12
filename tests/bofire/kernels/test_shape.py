@@ -266,3 +266,59 @@ def test_exact_wasserstein_kernel_order2_chunked_matches_baseline():
     assert_close(out_auto, out_explicit, rtol=1e-8, atol=1e-10)
     assert_close(x1.grad, x1_grad_auto, rtol=1e-6, atol=1e-8)
     assert_close(x2.grad, x2_grad_auto, rtol=1e-6, atol=1e-8)
+
+
+def test_build_union_x_matches_unique_and_keeps_gradients():
+    x1 = torch.tensor([[0.0, 0.2, 1.0], [0.0, 0.5, 1.0]], dtype=torch.double)
+    x2 = torch.tensor([[0.0, 0.2, 0.7, 1.0]], dtype=torch.double, requires_grad=True)
+
+    union_x = _build_union_x(x1, x2)
+
+    expected = torch.unique(torch.cat([x1.reshape(-1), x2.detach().reshape(-1)]))
+    assert_close(union_x.detach(), expected)
+    assert union_x.requires_grad
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_exact_wasserstein_kernel_knot_gradients_match_finite_differences(order):
+    torch.manual_seed(0)
+    dtype = torch.double
+    n_train, points = 6, 3
+    # Columns 0-2 are interior knot positions, columns 3-5 their heights. The
+    # fixed endpoints are shared by every curve, so the union grid has ties.
+    kernel = ExactWassersteinKernel(
+        idx_x=torch.arange(points),
+        idx_y=torch.arange(points, 2 * points),
+        prepend_x=torch.tensor([0.0], dtype=dtype),
+        prepend_y=torch.tensor([0.0], dtype=dtype),
+        append_x=torch.tensor([1.0], dtype=dtype),
+        append_y=torch.tensor([1.0], dtype=dtype),
+        normalize_y=torch.tensor([1.0], dtype=dtype),
+        order=order,
+    )
+    kernel.lengthscale = 0.3
+
+    def make(n):
+        knots = 0.1 + 0.8 * torch.sort(torch.rand(n, points, dtype=dtype), -1).values
+        return torch.cat([knots, torch.rand(n, points, dtype=dtype)], dim=-1)
+
+    X_train, x = make(n_train), make(1)
+
+    def f(x):
+        return kernel.forward(x, X_train).sum()
+
+    x_grad = x.clone().requires_grad_(True)
+    (grad,) = torch.autograd.grad(f(x_grad), x_grad)
+    eps = 1e-6
+    fd = torch.stack(
+        [
+            (f(x + eps * e) - f(x - eps * e)) / (2 * eps)
+            for e in torch.eye(2 * points, dtype=dtype)
+        ]
+    )
+    assert_close(grad[0], fd, rtol=1e-5, atol=1e-8)
+
+    # Identical curves give zero-width grid segments; gradients stay finite.
+    X = torch.cat([X_train, X_train[:1]]).requires_grad_(True)
+    (grad_self,) = torch.autograd.grad(kernel.forward(X, X).sum(), X)
+    assert torch.isfinite(grad_self).all()

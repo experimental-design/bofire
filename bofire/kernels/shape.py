@@ -31,11 +31,13 @@ def _build_union_x(
     x2: Tensor,
 ) -> Tensor:
     union_x = torch.cat([x1.reshape(-1), x2.reshape(-1)])
-    if union_x.requires_grad:
-        union_x = union_x.detach()
     union_x = torch.sort(union_x).values
-    union_x = torch.unique_consecutive(union_x)
-    return union_x.contiguous()
+    # The grid points are the knots, so they must stay attached for gradients
+    # with respect to knot positions. `torch.unique_consecutive` has no
+    # backward; deduplicate with a mask instead, which keeps the same grid.
+    keep = torch.ones_like(union_x, dtype=torch.bool)
+    keep[1:] = union_x[1:].detach() != union_x[:-1].detach()
+    return union_x[keep].contiguous()
 
 
 def _prepare_piecewise_linear_xy(
