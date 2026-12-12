@@ -8,6 +8,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ### Fixed
 - `NChooseKConstraint` rejects negative `min_count` and `max_count` instead of silently accepting a constraint that no point can satisfy.
+- `NChooseKConstraint` validation explains the supported continuous input bounds and when to set `allow_zero=True`.
 
 ## [0.6.0] - 2026-12-02 - BREAKING
 

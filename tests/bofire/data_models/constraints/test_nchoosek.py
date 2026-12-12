@@ -3,12 +3,14 @@ import math
 import numpy as np
 import pandas as pd
 import pytest
+from pydantic import ValidationError
 
 from bofire.data_models.constraints.api import (
     LinearInequalityConstraint,
     NChooseKConstraint,
 )
-from bofire.data_models.domain.api import Constraints
+from bofire.data_models.domain.api import Constraints, Domain
+from bofire.data_models.features.api import ContinuousInput
 
 
 def test_nchoosek_to_description():
@@ -29,6 +31,28 @@ def test_nchoosek_to_description_none_valid():
         none_also_valid=True,
     )
     assert c.to_description() == "Choose 1-2 active features from ['x1', 'x2'], or none"
+
+
+@pytest.mark.parametrize("lower_bound", [-1.0, 1.0])
+def test_nchoosek_explains_supported_input_bounds(lower_bound):
+    constraint = NChooseKConstraint(
+        features=["x1", "x2"],
+        min_count=0,
+        max_count=1,
+        none_also_valid=True,
+    )
+    with pytest.raises(
+        ValidationError,
+        match="Feature x1 must have a lower bound of 0 or a positive lower bound "
+        "with `allow_zero=True`",
+    ):
+        Domain.from_lists(
+            inputs=[
+                ContinuousInput(key="x1", bounds=(lower_bound, 2.0)),
+                ContinuousInput(key="x2", bounds=(0.0, 2.0)),
+            ],
+            constraints=[constraint],
+        )
 
 
 def test_nchoosek_count_is_valid():

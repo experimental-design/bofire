@@ -18,6 +18,8 @@ class NChooseKConstraint(IntrapointConstraint):
 
     Bounds the *count* of active features rather than a weighted sum of their values,
     which is what distinguishes it from `LinearInequalityConstraint`.
+    Each continuous feature needs a lower bound of zero or a positive lower
+    bound with `allow_zero=True`.
 
     Examples:
         >>> NChooseKConstraint(
@@ -72,8 +74,9 @@ class NChooseKConstraint(IntrapointConstraint):
                 or (feature_.bounds[0] > 0 and feature_.allow_zero)
             ):
                 raise ValueError(
-                    f"Feature {f} must have a lower bound of 0 or `allow_zero=True`, "
-                    f"but has bounds[0]={feature_.bounds[0]} and allow_zero={feature_.allow_zero}",
+                    f"Feature {f} must have a lower bound of 0 or a positive lower "
+                    f"bound with `allow_zero=True`. Got bounds[0]={feature_.bounds[0]} "
+                    f"and allow_zero={feature_.allow_zero}.",
                 )
 
     @model_validator(mode="after")
