@@ -16,8 +16,8 @@ from bofire.data_models.constraints.api import (
     EqualityConstraint,
 )
 from bofire.data_models.domain.api import Domain, Inputs
-from bofire.data_models.enum import SamplingMethodEnum
 from bofire.data_models.strategies.doe import (
+    DEFAULT_DOE_OPTIMIZER,
     AOptimalityCriterion,
     DoEOptimalityCriterion,
     DOptimalityCriterion,
@@ -136,7 +136,8 @@ class IOptimality(ModelBasedObjective):
         delta: float = 1e-7,
         transform_range: Optional[Bounds] = None,
         n_space_filling_points: Optional[int] = None,
-        ipopt_options: Optional[dict] = None,
+        optimizer: str = DEFAULT_DOE_OPTIMIZER,
+        optimizer_options: Optional[dict] = None,
     ) -> None:
         """
         Args:
@@ -146,8 +147,10 @@ class IOptimality(ModelBasedObjective):
             delta (float): A regularization parameter for the information matrix. Default value is 1e-3.
             transform_range (Bounds, optional): range to which the input variables are transformed before applying the objective function. Default is None.
             n_space_filling_points (int, optional): Number of space filling points. Only relevant if SpaceFilling is used
-            ipopt_options (dict, optional): Options for the Ipopt solver to generate space filling point.
-                If None is provided, the default options (max_iter = 500) are used.
+            optimizer (str): Solver used to generate the space-filling points:
+                "pounce" (default), "ipopt" or "scipy".
+            optimizer_options (dict, optional): Options for that solver.
+                If None is provided, the default options are used.
         """
 
         if transform_range is not None:
@@ -172,13 +175,7 @@ class IOptimality(ModelBasedObjective):
             if n_space_filling_points is None:
                 n_space_filling_points = n_experiments * 10
 
-            x0 = (
-                domain.inputs.sample(
-                    n=n_space_filling_points, method=SamplingMethodEnum.UNIFORM
-                )
-                .to_numpy()
-                .flatten()
-            )
+            x0 = domain.inputs.sample(n=n_space_filling_points).to_numpy().flatten()
             objective_function = SpaceFilling(
                 domain=domain,
                 n_experiments=n_space_filling_points,
@@ -195,8 +192,8 @@ class IOptimality(ModelBasedObjective):
                 x0=x0,
                 bounds=bounds,
                 constraints=constraints,
-                ipopt_options={"print_level": 0},
-                use_hessian=False,
+                optimizer=optimizer,
+                optimizer_options={"print_level": 0, **(optimizer_options or {})},
             )
 
             self.Y = pd.DataFrame(
@@ -351,6 +348,7 @@ def get_objective_function(
     domain: Domain,
     n_experiments: int,
     inputs_for_formula: Optional[Inputs] = None,
+    optimizer: str = DEFAULT_DOE_OPTIMIZER,
 ) -> Objective:
     if isinstance(criterion, DoEOptimalityCriterion):
         _inputs_for_formula = (
@@ -422,7 +420,8 @@ def get_objective_function(
                 delta=criterion.delta,
                 transform_range=criterion.transform_range,
                 n_space_filling_points=criterion.n_space_filling_points,
-                ipopt_options=criterion.ipopt_options,
+                optimizer=optimizer,
+                optimizer_options=criterion.optimizer_options,
             )
     if isinstance(criterion, SpaceFillingCriterion):
         return SpaceFilling(

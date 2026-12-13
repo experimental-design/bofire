@@ -1,11 +1,13 @@
 from abc import abstractmethod
-from typing import Annotated, Any, List, Literal, Optional, Protocol
+from typing import Annotated, Any, Literal, Protocol
 
+import numpy as np
 import pandas as pd
-from pydantic import Field, PositiveInt, field_validator
+from pydantic import Field, PositiveFloat, PositiveInt, field_validator, model_validator
 
 from bofire.data_models.base import BaseModel
 from bofire.data_models.domain.api import Domain
+from bofire.data_models.features.api import CategoricalInput, CategoricalOutput
 from bofire.data_models.objectives.api import ConstrainedObjective
 from bofire.data_models.unions import tagged_union
 
@@ -38,7 +40,7 @@ class EvaluateableCondition:
         self,
         strategy: StepStrategy,
         domain: Domain,
-        experiments: Optional[pd.DataFrame],
+        experiments: pd.DataFrame | None,
     ) -> bool:
         """Whether the step using ``strategy`` should remain the active step.
 
@@ -48,6 +50,13 @@ class EvaluateableCondition:
         strategy itself (e.g. whether it is finished) inspect ``strategy``.
         """
         pass
+
+    def validate_domain(self, domain: Domain) -> None:
+        """Raises a ``ValueError`` if the condition cannot be evaluated on ``domain``.
+
+        Called by the ``StepwiseStrategy`` on construction. Conditions that do
+        not depend on the domain accept every domain.
+        """
 
 
 class Condition(BaseModel):
@@ -84,7 +93,7 @@ class FeasibleExperimentCondition(SingleCondition, EvaluateableCondition):
         self,
         strategy: StepStrategy,
         domain: Domain,
-        experiments: Optional[pd.DataFrame],
+        experiments: pd.DataFrame | None,
     ) -> bool:
         constrained_outputs = domain.outputs.get_by_objective(ConstrainedObjective)
         if len(constrained_outputs) == 0:
@@ -124,7 +133,7 @@ class NumberOfExperimentsCondition(SingleCondition, EvaluateableCondition):
         self,
         strategy: StepStrategy,
         domain: Domain,
-        experiments: Optional[pd.DataFrame],
+        experiments: pd.DataFrame | None,
     ) -> bool:
         if experiments is None:
             n_experiments = 0
@@ -142,7 +151,7 @@ class AlwaysTrueCondition(SingleCondition, EvaluateableCondition):
         self,
         strategy: StepStrategy,
         domain: Domain,
-        experiments: Optional[pd.DataFrame],
+        experiments: pd.DataFrame | None,
     ) -> bool:
         return True
 
@@ -165,18 +174,155 @@ class StrategyHasConvergedCondition(SingleCondition, EvaluateableCondition):
         self,
         strategy: StepStrategy,
         domain: Domain,
-        experiments: Optional[pd.DataFrame],
+        experiments: pd.DataFrame | None,
     ) -> bool:
         return not strategy.has_converged()
+
+
+def _n_distinguishable(values: np.ndarray, threshold: float) -> int:
+    """Size of the largest subset of `values` whose elements are pairwise at
+    least `threshold` apart; NaNs are ignored.
+
+    In 1D, greedily keeping the smallest value that is at least `threshold`
+    above the last kept one is exact.
+    """
+    values = np.sort(values[~np.isnan(values)])
+    count, last = 0, -np.inf
+    for v in values:
+        if v - last >= threshold:
+            count, last = count + 1, v
+    return count
+
+
+class DistinguishableParameters(BaseModel):
+    """How many distinguishable values one feature needs to show.
+
+    Examples:
+        >>> DistinguishableParameters(
+        ...     threshold=5.0, n_different_elements=4
+        ... )
+    """
+
+    threshold: PositiveFloat = Field(
+        description=(
+            "Minimal absolute difference for two values to count as different. "
+            "Ignored for categorical features, whose values are different if "
+            "they are different categories."
+        ),
+    )
+    n_different_elements: PositiveInt = Field(
+        description="Required number of pairwise different values.",
+    )
+    n_max_elements: PositiveInt | None = Field(
+        default=None,
+        description=(
+            "Number of observed values after which evaluating the condition "
+            "raises a `ValueError` if the feature still shows fewer than "
+            "`n_different_elements` distinguishable values. `None` waits without "
+            "limit."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_n_max_elements(self):
+        if (
+            self.n_max_elements is not None
+            and self.n_max_elements < self.n_different_elements
+        ):
+            raise ValueError(
+                "`n_max_elements` must not be smaller than `n_different_elements`."
+            )
+        return self
+
+
+class DistinguishableValuesCondition(SingleCondition, EvaluateableCondition):
+    """Keeps the step active until features show enough distinguishable values.
+
+    For every listed feature, the largest number of its observed values that are
+    pairwise at least the feature's threshold apart is determined. The step stays
+    active as long as this number is below the required count for at least one
+    feature, e.g., to keep exploring until the inputs are spread out or a model
+    has something other than noise around a single level to learn from. If a
+    feature reaches `n_max_elements` observed values without enough
+    distinguishable ones, evaluating the condition raises a `ValueError`.
+
+    Inputs and outputs can be listed alike. Every non-missing value in the
+    experiments counts, including replicates and outputs marked as invalid.
+
+    Examples:
+        >>> DistinguishableValuesCondition(
+        ...     features={
+        ...         "temperature": DistinguishableParameters(
+        ...             threshold=5.0, n_different_elements=4
+        ...         ),
+        ...         "yield": DistinguishableParameters(
+        ...             threshold=0.5, n_different_elements=3
+        ...         ),
+        ...     }
+        ... )
+    """
+
+    type: Literal["DistinguishableValuesCondition"] = "DistinguishableValuesCondition"
+    features: dict[str, DistinguishableParameters] = Field(
+        min_length=1,
+        description=(
+            "Requirements per input or output feature, keyed by the feature key."
+        ),
+    )
+
+    def validate_domain(self, domain: Domain) -> None:
+        all_keys = domain.inputs.get_keys() + domain.outputs.get_keys()
+        missing_keys = [k for k in self.features if k not in all_keys]
+        if len(missing_keys) > 0:
+            raise ValueError(f"{missing_keys} missing from the domain")
+
+    def evaluate(
+        self,
+        strategy: StepStrategy,
+        domain: Domain,
+        experiments: pd.DataFrame | None,
+    ) -> bool:
+        if experiments is None:
+            return True
+        features = domain.inputs + domain.outputs
+        max_elements_exceeded = {}
+        all_distinguishable = True
+        for key, params in self.features.items():
+            values = experiments[key]
+            if isinstance(
+                features.get_by_key(key), (CategoricalInput, CategoricalOutput)
+            ):
+                n_distinguishable = values.nunique()
+            else:
+                n_distinguishable = _n_distinguishable(
+                    values.to_numpy(dtype=float), params.threshold
+                )
+            if n_distinguishable < params.n_different_elements:
+                n_observed = values.notna().sum()
+                if (
+                    params.n_max_elements is not None
+                    and n_observed >= params.n_max_elements
+                ):
+                    max_elements_exceeded[key] = (
+                        f"Feature {key} shows only {n_distinguishable} "
+                        f"distinguishable values among {n_observed} observed "
+                        f"values, but {params.n_different_elements} are required."
+                    )
+                all_distinguishable = False
+
+        if len(max_elements_exceeded) > 0:
+            raise ValueError("\n".join(max_elements_exceeded.values()))
+        return not all_distinguishable
 
 
 class CombiCondition(Condition, EvaluateableCondition):
     type: Literal["CombiCondition"] = "CombiCondition"
     conditions: Annotated[
-        List[
+        list[
             tagged_union(
                 NumberOfExperimentsCondition,
                 "CombiCondition",
+                DistinguishableValuesCondition,
                 AlwaysTrueCondition,
             )
         ],
@@ -193,11 +339,15 @@ class CombiCondition(Condition, EvaluateableCondition):
             )
         return v
 
+    def validate_domain(self, domain: Domain) -> None:
+        for c in self.conditions:
+            c.validate_domain(domain)
+
     def evaluate(
         self,
         strategy: StepStrategy,
         domain: Domain,
-        experiments: Optional[pd.DataFrame],
+        experiments: pd.DataFrame | None,
     ) -> bool:
         n_matched_conditions = 0
         for c in self.conditions:
@@ -214,4 +364,5 @@ AnyCondition = tagged_union(
     AlwaysTrueCondition,
     FeasibleExperimentCondition,
     StrategyHasConvergedCondition,
+    DistinguishableValuesCondition,
 )

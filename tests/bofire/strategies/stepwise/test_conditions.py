@@ -5,8 +5,14 @@ import bofire.data_models.strategies.api as data_models
 from bofire.benchmarks.single import Himmelblau
 from bofire.data_models.constraints.api import LinearEqualityConstraint
 from bofire.data_models.domain.api import Constraints, Domain
-from bofire.data_models.features.api import ContinuousInput, ContinuousOutput
+from bofire.data_models.features.api import (
+    CategoricalInput,
+    CategoricalOutput,
+    ContinuousInput,
+    ContinuousOutput,
+)
 from bofire.data_models.objectives.api import (
+    ConstrainedCategoricalObjective,
     MaximizeObjective,
     MaximizeSigmoidObjective,
 )
@@ -128,3 +134,171 @@ def test_CombiCondition(n_required, n_experiments, expected):
     assert (
         condition.evaluate(None, benchmark.domain, experiments=experiments) is expected
     )
+
+
+def _sufficient_domain():
+    return Domain(
+        inputs=[
+            ContinuousInput(key="x", bounds=[0, 10]),
+            CategoricalInput(key="c", categories=["a", "b", "c"]),
+        ],
+        outputs=[
+            ContinuousOutput(key="y1", objective=MaximizeObjective()),
+            ContinuousOutput(key="y2", objective=MaximizeObjective()),
+            CategoricalOutput(
+                key="co",
+                categories=["u", "v", "w"],
+                objective=ConstrainedCategoricalObjective(
+                    categories=["u", "v", "w"], desirability=[True, True, False]
+                ),
+            ),
+        ],
+    )
+
+
+def _sufficient_condition(key, threshold, n_required):
+    return data_models.DistinguishableValuesCondition(
+        features={
+            key: data_models.DistinguishableParameters(
+                threshold=threshold, n_different_elements=n_required
+            )
+        }
+    )
+
+
+def _sufficient_experiments(x, y1, y2=None, c=None, co=None, valid_co=None):
+    return pd.DataFrame(
+        {
+            "x": x,
+            "c": ["a"] * len(x) if c is None else c,
+            "y1": y1,
+            "y2": list(range(len(x))) if y2 is None else y2,
+            "co": ["u"] * len(x) if co is None else co,
+            "valid_y1": [True] * len(x),
+            "valid_y2": [True] * len(x),
+            "valid_co": [True] * len(x) if valid_co is None else valid_co,
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "key, x, y1, n_required, expected",
+    [
+        # 0 and 1.2 are 1 apart although every neighbouring gap is < 1
+        ("y1", [0, 1, 2], [0, 0.6, 1.2], 2, False),
+        ("y1", [0, 1, 2], [0, 0.6, 1.2], 3, True),
+        # replicates count as different values when further apart than threshold
+        ("y1", [0, 0, 0], [0, 1, 2], 3, False),
+        # missing output values are ignored
+        ("y1", [0, 1, 2], [0, float("nan"), 5], 3, True),
+        ("x", [0, 0.6, 1.2], [0, 0, 0], 2, False),
+        ("x", [0, 0.6, 1.2], [0, 0, 0], 3, True),
+        ("x", [1, 1, 1], [0, 5, 10], 2, True),
+    ],
+)
+def test_DistinguishableValuesCondition(key, x, y1, n_required, expected):
+    condition = _sufficient_condition(key, 1.0, n_required)
+    assert (
+        condition.evaluate(None, _sufficient_domain(), _sufficient_experiments(x, y1))
+        is expected
+    )
+
+
+def test_DistinguishableValuesCondition_any_column_short():
+    experiments = _sufficient_experiments([0, 1, 2], [0, 5, 10], y2=[0, 0, 0])
+    condition = data_models.DistinguishableValuesCondition(
+        features={
+            "x": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=3
+            ),
+            "y1": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=3
+            ),
+            "y2": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=2
+            ),
+        },
+    )
+    assert condition.evaluate(None, _sufficient_domain(), experiments) is True
+    condition.features["y2"].n_different_elements = 1
+    assert condition.evaluate(None, _sufficient_domain(), experiments) is False
+    assert condition.evaluate(None, _sufficient_domain(), None) is True
+
+
+@pytest.mark.parametrize(
+    "key, c, co, valid_co, n_required, expected",
+    [
+        # categories count once each, the threshold is ignored
+        ("c", ["a", "b", "a", "b"], None, None, 2, False),
+        ("c", ["a", "b", "a", "b"], None, None, 3, True),
+        # outputs marked as invalid count as well
+        ("co", None, ["u", "v", "w", "v"], [True, True, False, True], 3, False),
+    ],
+)
+def test_DistinguishableValuesCondition_categorical(
+    key, c, co, valid_co, n_required, expected
+):
+    condition = _sufficient_condition(key, 100.0, n_required)
+    experiments = _sufficient_experiments(
+        [0, 1, 2, 3], [0, 1, 2, 3], c=c, co=co, valid_co=valid_co
+    )
+    assert condition.evaluate(None, _sufficient_domain(), experiments) is expected
+
+
+@pytest.mark.parametrize(
+    "y1, n_max, expected",
+    [
+        # all values identical: too few distinguishable, cap not reached yet
+        ([0, 0, 0], 4, True),
+        # enough distinguishable values, so the cap does not matter
+        ([0, 5, 5], 3, False),
+        # missing values do not count towards the cap
+        ([0, 0, float("nan")], 3, True),
+    ],
+)
+def test_DistinguishableValuesCondition_n_max_elements(y1, n_max, expected):
+    condition = data_models.DistinguishableValuesCondition(
+        features={
+            "y1": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=2, n_max_elements=n_max
+            )
+        }
+    )
+    experiments = _sufficient_experiments([0, 1, 2], y1)
+    assert condition.evaluate(None, _sufficient_domain(), experiments) is expected
+
+
+def test_DistinguishableValuesCondition_n_max_elements_reached():
+    condition = data_models.DistinguishableValuesCondition(
+        features={
+            "y1": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=2, n_max_elements=3
+            )
+        }
+    )
+    experiments = _sufficient_experiments([0, 1, 2], [0, 0, 0])
+    with pytest.raises(
+        ValueError,
+        match="Feature y1 shows only 1 distinguishable values among 3 observed",
+    ):
+        condition.evaluate(None, _sufficient_domain(), experiments)
+
+
+def test_DistinguishableValuesCondition_n_max_elements_reports_all_features():
+    # x is short without a cap and listed first; both capped features are reported
+    condition = data_models.DistinguishableValuesCondition(
+        features={
+            "x": data_models.DistinguishableParameters(
+                threshold=10.0, n_different_elements=2
+            ),
+            "y1": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=2, n_max_elements=3
+            ),
+            "y2": data_models.DistinguishableParameters(
+                threshold=1.0, n_different_elements=2, n_max_elements=3
+            ),
+        }
+    )
+    experiments = _sufficient_experiments([0, 1, 2], [0, 0, 0], y2=[0, 0, 0])
+    with pytest.raises(ValueError, match="(?s)Feature y1 .*\nFeature y2 "):
+        condition.evaluate(None, _sufficient_domain(), experiments)

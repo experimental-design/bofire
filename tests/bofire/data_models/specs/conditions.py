@@ -1,6 +1,8 @@
 from bofire.data_models.strategies.api import (
     AlwaysTrueCondition,
     CombiCondition,
+    DistinguishableParameters,
+    DistinguishableValuesCondition,
     FeasibleExperimentCondition,
     NumberOfExperimentsCondition,
 )
@@ -33,4 +35,29 @@ specs.add_valid(
 specs.add_valid(
     FeasibleExperimentCondition,
     lambda: {"n_required_feasible_experiments": 3, "threshold": 0.95},
+)
+
+specs.add_valid(
+    DistinguishableValuesCondition,
+    lambda: {
+        "features": {
+            "x1": DistinguishableParameters(
+                threshold=0.5, n_different_elements=3
+            ).model_dump(),
+            "y1": DistinguishableParameters(
+                threshold=1.0, n_different_elements=2, n_max_elements=10
+            ).model_dump(),
+        },
+    },
+)
+
+specs.add_invalid(
+    DistinguishableValuesCondition,
+    lambda: {
+        "features": {
+            "x1": {"threshold": 0.5, "n_different_elements": 3, "n_max_elements": 2}
+        }
+    },
+    error=ValueError,
+    message="`n_max_elements` must not be smaller than `n_different_elements`.",
 )

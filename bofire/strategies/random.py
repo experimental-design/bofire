@@ -23,13 +23,15 @@ from bofire.data_models.constraints.api import (
     NChooseKConstraint,
 )
 from bofire.data_models.domain.api import Domain
-from bofire.data_models.enum import SamplingMethodEnum
 from bofire.data_models.features.api import (
     CategoricalInput,
     ContinuousInput,
     DiscreteInput,
 )
+from bofire.data_models.samplers.api import AnySampler, UniformSampler
+from bofire.strategies.progress import AskProgressCallback
 from bofire.strategies.strategy import Strategy, make_strategy
+from bofire.utils.linear_feasibility import is_linearly_feasible
 from bofire.utils.torch_tools import (
     get_interpoint_constraints,
     get_linear_constraints,
@@ -38,17 +40,25 @@ from bofire.utils.torch_tools import (
 
 
 class RandomStrategy(Strategy):
-    """Strategy for randomly selecting new candidates.
+    """Functional random strategy: draws random candidates that satisfy the
+    constraints of the domain.
 
-    This strategy generates candidate samples using the random strategy. It first checks if the domain
-    is compatible with polytope sampling. If so, it uses polytope sampling to generate candidate
-    samples. If not, it performs rejection sampling by repeatedly generating candidates with polytope sampling
-    until the desired number of valid samples is obtained.
+    How the candidates are drawn depends on the constraints:
+
+    1. Without constraints, every input is sampled by `fallback_sampler`.
+    2. With linear or interpoint constraints, the continuous inputs are drawn by a
+       random walk inside the feasible region (hit-and-run); categorical and
+       discrete inputs are still sampled by `fallback_sampler`.
+    3. With NChooseK constraints or semi-continuous inputs (`allow_zero`), the
+       strategy first draws up to `max_combinations` sets of active inputs, sets the
+       other ones to zero and samples each set as in 2.
+    4. Nonlinear and product constraints can't be built into the sampling;
+       candidates drawn as above are kept only if they satisfy them (rejection
+       sampling).
 
     Args:
-        data_model (data_models.RandomStrategy): The data model for the random strategy.
+        data_model: The data model for the random strategy.
         **kwargs: Additional keyword arguments.
-
     """
 
     def __init__(
@@ -59,12 +69,11 @@ class RandomStrategy(Strategy):
         super().__init__(data_model=data_model, **kwargs)
         self.num_base_samples = data_model.num_base_samples
         self.max_iters = data_model.max_iters
-        self.fallback_sampling_method = data_model.fallback_sampling_method
+        self.fallback_sampler = data_model.fallback_sampler
         self.n_burnin = data_model.n_burnin
         self.n_thinning = data_model.n_thinning
         self.max_combinations = data_model.max_combinations
         self.nchoosek_max_iters = data_model.nchoosek_max_iters
-        self.sampler_kwargs = data_model.sampler_kwargs
 
     def has_sufficient_experiments(self) -> bool:
         """Check if there are sufficient experiments for the strategy.
@@ -75,7 +84,11 @@ class RandomStrategy(Strategy):
         """
         return True
 
-    def _ask(self, candidate_count: PositiveInt) -> pd.DataFrame:
+    def _ask(
+        self,
+        candidate_count: PositiveInt,
+        progress_callback: Optional[AskProgressCallback] = None,
+    ) -> pd.DataFrame:
         """Generate candidate samples using the random strategy.
 
         If the domain is compatible with polytope sampling, it uses the polytope sampling to generate
@@ -186,33 +199,15 @@ class RandomStrategy(Strategy):
                     feat = domain.inputs.get_by_key(key=key)
                     assert isinstance(feat, ContinuousInput)
                     feat.bounds = [0.0, 0.0]
-                try:
-                    samples.append(
-                        self._sample_from_polytope(
-                            domain=domain,
-                            fallback_sampling_method=self.fallback_sampling_method,
-                            n_burnin=self.n_burnin,
-                            n_thinning=self.n_thinning,
-                            seed=self._get_seed(),
-                            n=count * sampling_multiplier,
-                            sampler_kwargs=self.sampler_kwargs,
-                        ),
-                    )
-                except InfeasibilityError:
-                    # The chosen subset, after pinning all other zeroable
-                    # features to zero, makes the reduced polytope
-                    # infeasible against the domain's linear constraints
-                    # (e.g. a mixture-sum equality that no subset of the
-                    # active features can satisfy). The polytope sampler's
-                    # interior-point solver is the authoritative
-                    # feasibility check; drop the combination and continue.
-                    continue
-            if not samples:
-                raise ValueError(
-                    "All sampled NChooseK subsets produced infeasible "
-                    "polytopes. Check the interaction between NChooseK and "
-                    "linear constraints (e.g. a mixture sum=1 forbids the "
-                    "empty subset)."
+                samples.append(
+                    self._sample_from_polytope(
+                        domain=domain,
+                        fallback_sampler=self.fallback_sampler,
+                        n_burnin=self.n_burnin,
+                        n_thinning=self.n_thinning,
+                        seed=self._get_seed(),
+                        n=count * sampling_multiplier,
+                    ),
                 )
             samples = pd.concat(samples, axis=0, ignore_index=True)
             return samples.sample(
@@ -224,12 +219,11 @@ class RandomStrategy(Strategy):
 
         return self._sample_from_polytope(
             domain=self.domain,
-            fallback_sampling_method=self.fallback_sampling_method,
+            fallback_sampler=self.fallback_sampler,
             n_burnin=self.n_burnin,
             n_thinning=self.n_thinning,
             seed=self._get_seed(),
             n=candidate_count,
-            sampler_kwargs=self.sampler_kwargs,
         )
 
     @staticmethod
@@ -252,6 +246,10 @@ class RandomStrategy(Strategy):
         subsets. When ``NChooseKConstraint``s share features, the per-group
         union may violate one of the constraints; in that case rejection
         sampling is used (up to ``max_iters`` attempts per drawn combination).
+        Subsets are also rejected when pinning all inactive zeroable features
+        to zero leaves no point within the input bounds that satisfies the
+        linear constraints, so every returned subset is feasible. The
+        resulting distribution is uniform over the feasible subsets.
 
         Args:
             domain: Domain to sample from.
@@ -265,8 +263,8 @@ class RandomStrategy(Strategy):
             A list of ``n`` sorted tuples of active feature keys.
 
         Raises:
-            ValueError: If a valid combination is not found within
-                ``max_iters`` attempts.
+            ValueError: If a valid and feasible combination is not found
+                within ``max_iters`` attempts.
         """
         rng = random.Random(seed)
         groups: List[Tuple[List[str], List[int], List[int]]] = []
@@ -280,9 +278,12 @@ class RandomStrategy(Strategy):
             weights = [math.comb(len(con.features), k) for k in ks]
             groups.append((con.features, ks, weights))
             con_feature_sets.append(set(con.features))
-        _, allow_zero_keys = RandomStrategy._get_zeroable_keys(domain)
+        nchoosek_keys, allow_zero_keys = RandomStrategy._get_zeroable_keys(domain)
         for key in allow_zero_keys:
             groups.append(([key], [0, 1], [1, 1]))
+        zeroable_keys = nchoosek_keys | allow_zero_keys
+        # Each distinct subset costs at most one feasibility solve.
+        feasible: Dict[frozenset, bool] = {}
 
         results: List[Tuple[str, ...]] = []
         for _ in range(n):
@@ -297,12 +298,19 @@ class RandomStrategy(Strategy):
                     for con, fset in zip(nchoosek_cons, con_feature_sets)
                 ):
                     continue
+                inactive = frozenset(zeroable_keys - active)
+                if inactive not in feasible:
+                    feasible[inactive] = is_linearly_feasible(domain, inactive)
+                if not feasible[inactive]:
+                    continue
                 results.append(tuple(sorted(active)))
                 break
             else:
                 raise ValueError(
                     f"Failed to sample a valid NChooseK combination after "
-                    f"{max_iters} attempts.",
+                    f"{max_iters} attempts. Check that the NChooseK constraints "
+                    f"are compatible with the input bounds and the linear "
+                    f"constraints (e.g. a mixture sum=1 forbids the empty subset).",
                 )
         return results
 
@@ -310,23 +318,20 @@ class RandomStrategy(Strategy):
     def _sample_from_polytope(
         domain: Domain,
         n: int,
-        fallback_sampling_method: SamplingMethodEnum = SamplingMethodEnum.UNIFORM,
+        fallback_sampler: AnySampler = UniformSampler(),  # noqa: B008 (frozen)
         n_burnin: int = 1000,
         n_thinning: int = 32,
         seed: Optional[int] = None,
-        sampler_kwargs: Optional[dict] = None,
     ) -> pd.DataFrame:
         """Sample points from a polytope defined by the given domain.
 
         Args:
             n (int): The number of points to sample.
             domain (Domain): The domain defining the polytope.
-            fallback_sampling_method (SamplingMethodEnum, optional): The fallback sampling method to use when the domain has no constraints.
-                Defaults to SamplingMethodEnum.UNIFORM.
+            fallback_sampler: The sampler for inputs without constraints.
             n_burnin (int, optional): The number of burn-in samples for the polytope sampler. Defaults to 1000.
             n_thinning (int, optional): The thinning factor for the polytope sampler. Defaults to 32.
             seed (Optional[int], optional): The seed value for random number generation. Defaults to None.
-            sampler_kwargs (Optional[Dict], optional): Additional arguments for the sampler. Defaults to None.
 
         Returns:
             pd.DataFrame: A DataFrame containing the sampled points.
@@ -335,14 +340,9 @@ class RandomStrategy(Strategy):
         if seed is None:
             seed = int(np.random.default_rng().integers(1, 1000000))
 
-        if sampler_kwargs is None:
-            sampler_kwargs = {}
-
         # here we have to adapt for categoricals
         if len(domain.constraints.get(AnyContinuousConstraint)) == 0:
-            return domain.inputs.sample(
-                n, fallback_sampling_method, seed=seed, sampler_kwargs=sampler_kwargs
-            )
+            return domain.inputs.sample(n, fallback_sampler, seed=seed)
 
         # check if we have pseudo fixed features in the linear equality constraints
         # a pseudo fixed is a linear euquality constraint with only one feature included
@@ -363,9 +363,16 @@ class RandomStrategy(Strategy):
             if (
                 len(eq[0]) == 1
             ):  # only one coefficient, so this is a pseudo fixed feature
-                fixed_features[domain.inputs.get_keys(ContinuousInput)[eq[0][0]]] = (
-                    float(eq[2] / eq[1][0])
-                )
+                key = domain.inputs.get_keys(ContinuousInput)[eq[0][0]]
+                value = float(eq[2] / eq[1][0])
+                feat = domain.inputs.get_by_key(key)
+                assert isinstance(feat, ContinuousInput)
+                if not feat.lower_bound - 1e-9 <= value <= feat.upper_bound + 1e-9:
+                    raise InfeasibilityError(
+                        f"Linear equality fixes `{key}` to {value}, which is outside "
+                        f"its bounds {list(feat.bounds)}."
+                    )
+                fixed_features[key] = value
             else:
                 cleaned_eqs.append(eq)
 
@@ -467,7 +474,7 @@ class RandomStrategy(Strategy):
                 .get_free()
                 .sample(
                     n,
-                    method=fallback_sampling_method,
+                    sampler=fallback_sampler,
                     seed=seed,
                 ),
             ],
@@ -488,7 +495,7 @@ class RandomStrategy(Strategy):
     def make(
         cls,
         domain: Domain,
-        fallback_sampling_method: SamplingMethodEnum | None = None,
+        fallback_sampler: AnySampler | None = None,
         n_burnin: int | None = None,
         n_thinning: int | None = None,
         num_base_samples: int | None = None,
@@ -496,12 +503,11 @@ class RandomStrategy(Strategy):
         max_combinations: int | None = None,
         nchoosek_max_iters: int | None = None,
         seed: int | None = None,
-        sampler_kwargs: Optional[dict] = None,
     ) -> Self:
         """Create a new instance of the RandomStrategy class.
         Args:
             domain: The domain we randomly sample from.
-            fallback_sampling_method: The fallback sampling method to use when the domain has no constraints.
+            fallback_sampler: The sampler for inputs without constraints.
             n_burnin: The number of burn-in samples for the polytope sampler.
             n_thinning: The thinning factor for the polytope sampler.
             num_base_samples: The number of base samples for rejection sampling.
@@ -509,7 +515,6 @@ class RandomStrategy(Strategy):
             max_combinations: The maximum number of distinct NChooseK feature combinations to draw per ask.
             nchoosek_max_iters: The maximum number of rejection-sampling attempts per drawn NChooseK combination.
             seed: The seed value for random number generation.
-            sampler_kwargs: Additional arguments for the sampler. Defaults to None.
         Returns:
             RandomStrategy: A new instance of the RandomStrategy class.
         """

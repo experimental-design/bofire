@@ -60,7 +60,7 @@ domain = Domain.from_lists(
             ),
         ),
     ],
-    outputs=[ContinuousOutput(key=OUTPUT_KEY, objective=MaximizeObjective(w=1.0))],
+    outputs=[ContinuousOutput(key=OUTPUT_KEY, objective=MaximizeObjective())],
 )
 domain.context = "Find molecules with high E isomer pi-pi* wavelength."
 
@@ -83,7 +83,7 @@ from bofire.data_models.strategies.api import LLMStrategy as LLMStrategyDataMode
 
 strategy_dm = LLMStrategyDataModel(
     domain=domain,
-    llm=AnthropicLLMProvider(model="claude-sonnet-4-5"),
+    llm=AnthropicLLMProvider(model="claude-sonnet-5-5"),
     model_settings={"thinking": "medium"},
     n_recent_experiments=10,
     n_top_experiments=10,

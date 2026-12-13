@@ -109,6 +109,10 @@ follow that file's convention instead — consistency within a file beats the gl
 
 Prefer `@pytest.mark.parametrize` over near-duplicate test bodies.
 
+**Write tests in pytest style, not `unittest` style.** Use plain `assert`,
+`pytest.raises`, fixtures, and pytest's `monkeypatch` for patching and test
+doubles, rather than `unittest.TestCase` or `unittest.mock`.
+
 **Put tests in the module that matches the code under test.** Tests for feature
 containers belong in `tests/bofire/data_models/domain/test_features.py`, not in
 `tests/bofire/test_register.py` — the latter is for the registration machinery itself.
@@ -266,6 +270,7 @@ Available registration functions:
 - `bofire/data_models/strategies/_register.py` → `register_strategy()`
 - `bofire/data_models/kernels/_register.py` → `register_kernel()`
 - `bofire/data_models/priors/_register.py` → `register_prior()`, `register_prior_constraint()`
+- `bofire/data_models/likelihoods/_register.py` → `register_likelihood()`
 - `bofire/data_models/surrogates/botorch_surrogates.py` → `register_botorch_surrogate()`
 
 These functions are idempotent (check if already registered) and cascade rebuilds to dependent models (e.g., registering a kernel rebuilds surrogate models that reference kernels).
@@ -315,11 +320,14 @@ The spec is automatically picked up by `tests/bofire/conftest.py` which imports 
 | Surrogates | `bofire/data_models/surrogates/` | `api.py`, `botorch_surrogates.py` | `bofire/surrogates/mapper.py` | `tests/.../specs/surrogates.py` |
 | Kernels | `bofire/data_models/kernels/` | `api.py`, `_register.py` | `bofire/kernels/mapper.py` | `tests/.../specs/kernels.py` |
 | Priors | `bofire/data_models/priors/` | `api.py`, `_register.py` | `bofire/priors/mapper.py` | `tests/.../specs/priors.py` |
+| Likelihoods | `bofire/data_models/likelihoods/` | `api.py`, `_register.py` | `bofire/likelihoods/mapper.py` | `tests/.../specs/likelihoods.py` |
 
 ## Code Style
 
 - **Linter/Formatter**: Ruff (line length 88)
-- **Docstrings**: Google-style
+- **Docstrings**: Google-style, without types in the `Args:` / `Returns:` entries
+  (`values: Values in [0, 1].`, not `values (np.ndarray): ...`) — the annotations
+  carry the types.
 - **Type Checking**: Pydantic for runtime, ty for static analysis
 - **Python**: 3.10+
 - **Pydantic validators**: public methods named `validate_*`, no leading underscore
@@ -355,6 +363,11 @@ The spec is automatically picked up by `tests/bofire/conftest.py` which imports 
   stray artifact. The `type` discriminator needs no description.
   `tests/bofire/data_models/test_documentation.py` enforces this — see
   [Documentation Ratchet](#documentation-ratchet).
+- **A data model docstring states what is supported, not how it is computed.** Which
+  features, constraints and objectives a strategy accepts, and what a caller can expect
+  from it, belong on the data model; how the functional class achieves it (sampling
+  scheme, solver, fallback order) belongs in the functional class's docstring, whose
+  first line repeats the data model's, marked as functional.
 - **Prefer a literal default over `default_factory` for empty containers.** Pydantic deep
   copies defaults, so `Field(default=[])` is safe, and unlike `default_factory` it puts
   the default into `model_json_schema()` where a caller can see it.
