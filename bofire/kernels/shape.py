@@ -31,11 +31,13 @@ def _build_union_x(
     x2: Tensor,
 ) -> Tensor:
     union_x = torch.cat([x1.reshape(-1), x2.reshape(-1)])
-    if union_x.requires_grad:
-        union_x = union_x.detach()
     union_x = torch.sort(union_x).values
-    union_x = torch.unique_consecutive(union_x)
-    return union_x.contiguous()
+    # The grid points are the knots, so they must stay attached for gradients
+    # with respect to knot positions. `torch.unique_consecutive` has no
+    # backward; deduplicate with a mask instead, which keeps the same grid.
+    keep = torch.ones_like(union_x, dtype=torch.bool)
+    keep[1:] = union_x[1:].detach() != union_x[:-1].detach()
+    return union_x[keep].contiguous()
 
 
 def _prepare_piecewise_linear_xy(
@@ -174,6 +176,8 @@ class WassersteinKernel(Kernel):
     has_lengthscale = True
 
     def __init__(self, squared: bool = False, **kwargs):
+        if kwargs.pop("ard_num_dims", None) not in (None, 1):
+            raise ValueError("Shape kernels support only one scalar lengthscale.")
         super(WassersteinKernel, self).__init__(**kwargs)
         self.squared = squared
 
@@ -224,6 +228,8 @@ class ExactWassersteinKernel(Kernel):
         order: int = 1,
         **kwargs,
     ):
+        if kwargs.pop("ard_num_dims", None) not in (None, 1):
+            raise ValueError("Shape kernels support only one scalar lengthscale.")
         super(ExactWassersteinKernel, self).__init__(**kwargs)
         if order not in (1, 2):
             raise ValueError("order must be 1 or 2.")
@@ -296,10 +302,8 @@ class ExactWassersteinKernel(Kernel):
         if diag and x1_x.shape[-2] != x2_x.shape[-2]:
             dists = dists.diagonal(dim1=-2, dim2=-1)
 
-        if self.lengthscale.numel() == 1:
-            dists = dists / self.lengthscale.squeeze()
-        else:
-            dists = dists / self.lengthscale.mean()
+        lengthscale = self.lengthscale.squeeze(-1) if diag else self.lengthscale
+        dists = dists / lengthscale
 
         dists = dists.clamp_min(1e-15)
 
