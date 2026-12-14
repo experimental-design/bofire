@@ -349,10 +349,11 @@ class EntingStrategy(PredictiveStrategy):
                 preds = self.predict(candidate)
                 candidate = pd.concat((candidate, preds), axis=1)
                 as_experiment = self._fantasy_as_experiment(candidate)
-                experiments_plus_fantasies = pd.concat(
+                # Accumulate each pending fantasy so subsequent refits include all fantasies.
+                experiments_plus_fantasy = pd.concat(
                     (experiments_plus_fantasy, as_experiment),
                 )
-                self._fit(experiments_plus_fantasies)
+                self._fit(experiments_plus_fantasy)
 
         new_candidates = []
         # Subsequently generate candidates, using fantasies if appropriate
@@ -364,10 +365,11 @@ class EntingStrategy(PredictiveStrategy):
             # only retrain with fantasy if not last candidate in batch
             if i < candidate_count - 1:
                 as_experiment = self._fantasy_as_experiment(candidate)
-                experiments_plus_fantasies = pd.concat(
+                # Keep earlier batch fantasies in the data used for the next refit.
+                experiments_plus_fantasy = pd.concat(
                     (experiments_plus_fantasy, as_experiment),
                 )
-                self._fit(experiments_plus_fantasies)
+                self._fit(experiments_plus_fantasy)
 
         self._fit(self.experiments)
         # we do not return here the predictions as they are corrupted
