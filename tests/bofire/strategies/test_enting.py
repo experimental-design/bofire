@@ -1,7 +1,9 @@
 import importlib
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
+import pandas as pd
 import pytest
 
 
@@ -21,7 +23,7 @@ from bofire.data_models.constraints.api import (
     LinearEqualityConstraint,
     LinearInequalityConstraint,
 )
-from bofire.data_models.domain.api import Domain
+from bofire.data_models.domain.api import Domain, Inputs, Outputs
 from bofire.data_models.features.api import (
     CategoricalInput,
     ContinuousInput,
@@ -55,6 +57,79 @@ def common_args():
         "solver_verbose": False,
         "seed": 42,
     }
+
+
+def test_enting_fantasy_refits_accumulate_observations(common_args, monkeypatch):
+    """Each pending and batch fantasy must be included in all subsequent refits."""
+    domain = Domain(
+        inputs=Inputs(features=[ContinuousInput(key="x", bounds=(0.0, 1.0))]),
+        outputs=Outputs(
+            features=[
+                ContinuousOutput(
+                    key="y",
+                    objective=MinimizeObjective(),
+                )
+            ]
+        ),
+    )
+    data_model = data_models.EntingStrategy(domain=domain, **common_args)
+    strategy = EntingStrategy(data_model)
+    strategy.set_experiments(pd.DataFrame({"x": [0.1, 0.5, 0.9], "y": [1.0, 0.2, 0.8]}))
+    strategy.set_candidates(pd.DataFrame({"x": [0.2, 0.7]}))
+    strategy._enting = object()
+    strategy._problem_config = SimpleNamespace(
+        feat_list=[SimpleNamespace(name="x")],
+    )
+    strategy._model_pyo = object()
+    strategy._solver_params = {}
+
+    monkeypatch.setattr(
+        strategy,
+        "predict",
+        lambda candidates: pd.DataFrame(
+            {
+                "y_pred": [0.5] * len(candidates),
+                "y_sd": [0.1] * len(candidates),
+            },
+            index=candidates.index,
+        ),
+    )
+    monkeypatch.setattr(
+        strategy,
+        "_fantasy_as_experiment",
+        lambda candidates: candidates.assign(y=0.5, valid_y=True),
+    )
+
+    class FakePyomoOptimizer:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def solve(self, **kwargs):
+            return SimpleNamespace(opt_point=[0.3])
+
+    monkeypatch.setattr(
+        "bofire.strategies.predictives.enting.PyomoOptimizer",
+        FakePyomoOptimizer,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        strategy,
+        "_to_dataframe",
+        lambda candidate: pd.DataFrame(
+            {"x": candidate, "y_pred": [0.5], "y_sd": [0.1]}
+        ),
+    )
+
+    fit_sizes = []
+
+    def spy_fit(experiments):
+        fit_sizes.append(len(experiments))
+
+    monkeypatch.setattr(strategy, "_fit", spy_fit)
+
+    strategy._ask(candidate_count=3)
+
+    assert fit_sizes == [4, 5, 6, 7, 3]
 
 
 @pytest.mark.skipif(not ENTMOOT_AVAILABLE, reason="requires entmoot")
