@@ -331,8 +331,7 @@ The spec is automatically picked up by `tests/bofire/conftest.py` which imports 
 - **Type Checking**: Pydantic for runtime, ty for static analysis
 - **Type annotations**: use the builtin generics `list`, `dict`, `tuple` and `set`, and
   import `Callable` from `collections.abc`. Don't import `List`, `Dict` or `Tuple` from
-  `typing`. Helpers that use no instance or class state are module-level functions
-  (private ones with a leading underscore), not `@staticmethod`s.
+  `typing`.
 - **Python**: 3.10+
 - **Pydantic validators**: public methods named `validate_*`, no leading underscore
   (111 validators in `bofire/`, 104 use the `validate_` prefix). Module-level helper
