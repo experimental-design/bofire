@@ -110,6 +110,7 @@ def test_enting_fantasy_refits_accumulate_observations(common_args, monkeypatch)
     monkeypatch.setattr(
         "bofire.strategies.predictives.enting.PyomoOptimizer",
         FakePyomoOptimizer,
+        raising=False,
     )
     monkeypatch.setattr(
         strategy,
