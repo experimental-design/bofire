@@ -5,7 +5,7 @@ from collections import Counter
 from collections.abc import Callable
 from copy import deepcopy
 from functools import lru_cache
-from typing import Optional, cast
+from typing import NamedTuple, Optional, cast
 
 import numpy as np
 import pandas as pd
@@ -43,9 +43,13 @@ from bofire.utils.torch_tools import (
 
 # An NChooseK group: features and the allowed numbers of active ones among them.
 _Group = tuple[tuple[str, ...], tuple[int, ...]]
-# Groups linked by shared features: the shared features, and a function drawing
-# which of them are active.
-_Overlap = tuple[set[str], Callable[[random.Random], frozenset]]
+
+
+class _Overlap(NamedTuple):
+    """The features shared by linked groups, and a draw of which of them are active."""
+
+    shared: set[str]
+    draw: Callable[[random.Random], frozenset[str]]
 
 
 def _get_zeroable_keys(domain: Domain) -> tuple[set[str], set[str]]:
@@ -111,6 +115,36 @@ def _linked_groups(groups: list[_Group]) -> list[list[int]]:
     return [members for _, members in components if len(members) > 1]
 
 
+def _ways_to_fill(
+    counts: tuple[int, ...], n_free: int, n_shared: int
+) -> dict[int, int]:
+    """Ways to choose the active ones among a group's own features.
+
+    Args:
+        counts: The allowed numbers of active features in the group.
+        n_free: Number of features that only this group contains.
+        n_shared: Number of features that the group shares with other groups.
+
+    Returns:
+        For every number of active shared features, how many choices of active
+        own features lead to an allowed count. Numbers without a choice are left
+        out.
+
+    For instance, with counts `(1, 2)`, three own features and one shared one:
+    if the shared one is inactive, 1 or 2 of the own ones must be active (3 + 3
+    choices); if it is active, 0 or 1 (1 + 3 choices), so the result is
+    `{0: 6, 1: 4}`.
+    """
+    ways = {}
+    for n_active in range(n_shared + 1):
+        n_choices = sum(
+            math.comb(n_free, j) for j in _free_counts(counts, n_free, n_active)
+        )
+        if n_choices:
+            ways[n_active] = n_choices
+    return ways
+
+
 def _shared_overlap(groups: list[_Group], members: list[int]) -> _Overlap:
     """Draws the active features among those shared by linked groups.
 
@@ -118,6 +152,10 @@ def _shared_overlap(groups: list[_Group], members: list[int]) -> _Overlap:
     active shared features so far in each group, and `n_valid` counts the valid
     sets that can still be completed from it. Deciding each feature with
     probability proportional to these counts makes every valid set equally likely.
+
+    For instance, "at most 1 of {a, b}" and "at most 1 of {b, c}" share `b`. If
+    `b` is inactive, 4 valid sets remain ({}, {a}, {c}, {a, c}); if it is active,
+    only {b} does. So `b` is drawn active with probability 1/5.
 
     Args:
         groups: All groups.
@@ -132,24 +170,11 @@ def _shared_overlap(groups: list[_Group], members: list[int]) -> _Overlap:
     occurrences = Counter(key for i in members for key in groups[i][0])
     shared = sorted(key for key, n in occurrences.items() if n > 1)
 
-    # ways_to_fill[g][n]: ways to pick the features that group g does not share,
-    # given n active shared ones. Counts that are not possible are left out.
-    ways_to_fill = []
+    ways_to_fill = []  # per group: number of active shared features -> ways to fill
     for i in members:
         features, counts = groups[i]
         n_free = sum(occurrences[key] == 1 for key in features)
-        n_shared = len(features) - n_free
-        ways_to_fill.append(
-            {
-                n: ways
-                for n in range(n_shared + 1)
-                if (
-                    ways := sum(
-                        math.comb(n_free, j) for j in _free_counts(counts, n_free, n)
-                    )
-                )
-            }
-        )
+        ways_to_fill.append(_ways_to_fill(counts, n_free, len(features) - n_free))
     max_active = [max(ways, default=-1) for ways in ways_to_fill]
     # how much each group's state grows if shared[i] is active
     increments = [tuple(int(key in groups[i][0]) for i in members) for key in shared]
@@ -170,7 +195,7 @@ def _shared_overlap(groups: list[_Group], members: list[int]) -> _Overlap:
             "features satisfies all of them."
         )
 
-    def draw(rng: random.Random) -> frozenset:
+    def draw(rng: random.Random) -> frozenset[str]:
         state = (0,) * len(members)
         active = set()
         for i, key in enumerate(shared):
@@ -180,54 +205,29 @@ def _shared_overlap(groups: list[_Group], members: list[int]) -> _Overlap:
                 state = with_i
         return frozenset(active)
 
-    return set(shared), draw
-
-
-def _overlaps(groups: list[_Group]) -> tuple[list[_Overlap], dict[int, int]]:
-    """Builds the draw of the shared features for every set of linked groups.
-
-    Returns:
-        The overlaps, and the index of its overlap for every group that shares
-        features with another one.
-
-    Raises:
-        ValueError: If groups sharing features admit no valid set together.
-    """
-    overlaps: list[_Overlap] = []
-    group_overlap: dict[int, int] = {}
-    for members in _linked_groups(groups):
-        for i in members:
-            group_overlap[i] = len(overlaps)
-        overlaps.append(_shared_overlap(groups, members))
-    return overlaps, group_overlap
+    return _Overlap(set(shared), draw)
 
 
 def _draw_active_features(
-    groups: list[_Group],
-    overlaps: list[_Overlap],
-    group_overlap: dict[int, int],
-    rng: random.Random,
+    groups: list[_Group], overlaps: list[_Overlap], rng: random.Random
 ) -> set[str]:
     """Draws a set of active features uniformly from all valid sets.
 
-    The active shared features of each overlap are drawn first; then every group
-    draws how many and which of its own features are active.
+    The active features among those shared by groups are drawn first; then every
+    group draws how many and which of its own features are active.
     """
     active: set[str] = set()
-    drawn: set[int] = set()
-    for i, (features, counts) in enumerate(groups):
-        shared: set[str] = set()
-        if i in group_overlap:
-            o = group_overlap[i]
-            shared, draw = overlaps[o]
-            if o not in drawn:
-                drawn.add(o)
-                active |= draw(rng)
-        free = [key for key in features if key not in shared]
-        n_active = len(active.intersection(features)) if shared else 0
-        js = _free_counts(counts, len(free), n_active)
-        j = rng.choices(js, weights=[math.comb(len(free), j) for j in js])[0]
-        active.update(rng.sample(free, j))
+    for overlap in overlaps:
+        active |= overlap.draw(rng)
+    shared: set[str] = set().union(*(overlap.shared for overlap in overlaps))
+
+    for features, counts in groups:
+        own = [key for key in features if key not in shared]
+        # Own features are in no other group, so only shared ones are active so far.
+        n_active = len(active.intersection(features))
+        options = _free_counts(counts, len(own), n_active)
+        n = rng.choices(options, weights=[math.comb(len(own), k) for k in options])[0]
+        active.update(rng.sample(own, n))
     return active
 
 
@@ -266,7 +266,7 @@ def _sample_valid_nchoosek_features(
     """
     rng = random.Random(seed)
     groups = _nchoosek_groups(domain)
-    overlaps, group_overlap = _overlaps(groups)
+    overlaps = [_shared_overlap(groups, members) for members in _linked_groups(groups)]
     nchoosek_keys, allow_zero_keys = _get_zeroable_keys(domain)
     zeroable_keys = nchoosek_keys | allow_zero_keys
     # Each distinct subset costs at most one feasibility solve.
@@ -275,7 +275,7 @@ def _sample_valid_nchoosek_features(
     results: list[tuple[str, ...]] = []
     for _ in range(n):
         for _ in range(max_iters):
-            active = _draw_active_features(groups, overlaps, group_overlap, rng)
+            active = _draw_active_features(groups, overlaps, rng)
             inactive = frozenset(zeroable_keys - active)
             if inactive not in feasible:
                 feasible[inactive] = is_linearly_feasible(domain, inactive)

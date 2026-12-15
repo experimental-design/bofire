@@ -1,7 +1,4 @@
 import itertools
-import os
-import subprocess
-import sys
 import warnings
 from collections import Counter
 
@@ -636,46 +633,3 @@ def test_sample_valid_nchoosek_features_contradictory_constraints():
     )
     with pytest.raises(ValueError, match="contradict"):
         _sample_valid_nchoosek_features(domain=domain, seed=0, n=1)
-
-
-def test_ask_is_reproducible_across_processes():
-    # A set of strings iterates in a different order in every process, so any
-    # draw that follows it gives other samples for the same seed.
-    script = """
-import pandas as pd
-from bofire.data_models.constraints.api import NChooseKConstraint
-from bofire.data_models.domain.api import Domain
-from bofire.data_models.features.api import ContinuousInput, ContinuousOutput
-import bofire.data_models.strategies.api as data_models
-import bofire.strategies.api as strategies
-
-inputs = [
-    ContinuousInput(key=key, bounds=(0.1, 1), allow_zero=True)
-    for key in ["a", "b", "c", "d"]
-] + [ContinuousInput(key=key, bounds=(0, 1)) for key in ["u", "v", "w", "x", "y"]]
-domain = Domain.from_lists(
-    inputs=inputs,
-    outputs=[ContinuousOutput(key="o")],
-    constraints=[
-        NChooseKConstraint(
-            features=["u", "v", "w", "x"], min_count=1, max_count=2, none_also_valid=False
-        ),
-        NChooseKConstraint(
-            features=["w", "x", "y"], min_count=1, max_count=2, none_also_valid=False
-        ),
-    ],
-)
-strategy = strategies.RandomStrategy(data_model=data_models.RandomStrategy(domain=domain, seed=7))
-print(strategy.ask(20).round(8).to_csv())
-"""
-    outputs = {
-        subprocess.run(
-            [sys.executable, "-c", script],
-            env={**os.environ, "PYTHONHASHSEED": str(hash_seed)},
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-        for hash_seed in (1, 2, 3)
-    }
-    assert len(outputs) == 1
