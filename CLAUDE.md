@@ -329,6 +329,10 @@ The spec is automatically picked up by `tests/bofire/conftest.py` which imports 
   (`values: Values in [0, 1].`, not `values (np.ndarray): ...`) — the annotations
   carry the types.
 - **Type Checking**: Pydantic for runtime, ty for static analysis
+- **Type annotations**: use the builtin generics `list`, `dict`, `tuple` and `set`, and
+  import `Callable` from `collections.abc`. Don't import `List`, `Dict` or `Tuple` from
+  `typing`. Helpers that use no instance or class state are module-level functions
+  (private ones with a leading underscore), not `@staticmethod`s.
 - **Python**: 3.10+
 - **Pydantic validators**: public methods named `validate_*`, no leading underscore
   (111 validators in `bofire/`, 104 use the `validate_` prefix). Module-level helper

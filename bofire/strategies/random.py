@@ -1,10 +1,11 @@
-import itertools
 import math
 import random
 import warnings
 from collections import Counter
+from collections.abc import Callable
 from copy import deepcopy
-from typing import Dict, List, Optional, Tuple, cast
+from functools import lru_cache
+from typing import Optional, cast
 
 import numpy as np
 import pandas as pd
@@ -41,17 +42,38 @@ from bofire.utils.torch_tools import (
 
 
 # An NChooseK group: features and the allowed numbers of active ones among them.
-_Group = Tuple[Tuple[str, ...], Tuple[int, ...]]
-# Groups linked by shared features: the shared features, every subset of them that
-# can be active, and the cumulative number of valid sets agreeing with each subset.
-# Example: "at most 1 of {a, b}" and "at most 1 of {b, c}" share `b` and give
-#     ({"b"}, [frozenset(), frozenset({"b"})], [4, 5])
-# With `b` inactive, 4 valid sets remain ({}, {a}, {c}, {a, c}); with `b` active,
-# only {b} does, so the cumulative counts are 4 and 4 + 1 = 5.
-_Overlap = Tuple[set[str], List[frozenset], List[int]]
+_Group = tuple[tuple[str, ...], tuple[int, ...]]
+# Groups linked by shared features: the shared features, and a function drawing
+# which of them are active.
+_Overlap = tuple[set[str], Callable[[random.Random], frozenset]]
 
 
-def _nchoosek_groups(domain: Domain) -> List[_Group]:
+def _get_zeroable_keys(domain: Domain) -> tuple[set[str], set[str]]:
+    """Collect feature keys that can take the value zero.
+
+    Returns:
+        A tuple ``(nchoosek_keys, allow_zero_singleton_keys)`` where
+        ``nchoosek_keys`` are all feature keys appearing in any
+        ``NChooseKConstraint`` and ``allow_zero_singleton_keys`` are the
+        keys of semi-continuous ``ContinuousInput``s (see
+        ``ContinuousInput.is_semicontinuous``) that are not already part of
+        an ``NChooseKConstraint``.
+    """
+    nchoosek_keys: set[str] = set()
+    for constraint in domain.constraints.get(NChooseKConstraint):
+        assert isinstance(constraint, NChooseKConstraint)
+        nchoosek_keys.update(constraint.features)
+    allow_zero_singleton_keys = {
+        feat.key
+        for feat in domain.inputs.get(ContinuousInput)
+        if isinstance(feat, ContinuousInput)
+        and feat.is_semicontinuous
+        and feat.key not in nchoosek_keys
+    }
+    return nchoosek_keys, allow_zero_singleton_keys
+
+
+def _nchoosek_groups(domain: Domain) -> list[_Group]:
     """One group per NChooseK constraint, and one per `allow_zero` input outside
     of them."""
     groups = []
@@ -61,19 +83,108 @@ def _nchoosek_groups(domain: Domain) -> List[_Group]:
         groups.append(
             (tuple(con.features), tuple(k for k in counts if con.count_is_valid(k)))
         )
-    _, allow_zero_keys = RandomStrategy._get_zeroable_keys(domain)
+    _, allow_zero_keys = _get_zeroable_keys(domain)
     groups += [((key,), (0, 1)) for key in sorted(allow_zero_keys)]
     return groups
 
 
-def _free_counts(counts: Tuple[int, ...], n_free: int, n_active: int) -> List[int]:
+def _free_counts(counts: tuple[int, ...], n_free: int, n_active: int) -> list[int]:
     """How many of a group's own features can be active when `n_active` of its
     shared features are."""
     return [k - n_active for k in counts if 0 <= k - n_active <= n_free]
 
 
-def _overlaps(groups: List[_Group]) -> Tuple[List[_Overlap], Dict[int, int]]:
-    """Weights the active subsets of the features shared between groups.
+def _linked_groups(groups: list[_Group]) -> list[list[int]]:
+    """Indices of the groups that are connected through shared features.
+
+    Returns:
+        One list of group indices per connected set of more than one group.
+    """
+    components: list[tuple[set[str], list[int]]] = []  # (features, group indices)
+    for i, (features, _) in enumerate(groups):
+        keys, members = set(features), [i]
+        for component in [c for c in components if c[0] & keys]:
+            components.remove(component)
+            keys |= component[0]
+            members += component[1]
+        components.append((keys, members))
+    return [members for _, members in components if len(members) > 1]
+
+
+def _shared_overlap(groups: list[_Group], members: list[int]) -> _Overlap:
+    """Draws the active features among those shared by linked groups.
+
+    The shared features are decided one at a time. The state is the number of
+    active shared features so far in each group, and `n_valid` counts the valid
+    sets that can still be completed from it. Deciding each feature with
+    probability proportional to these counts makes every valid set equally likely.
+
+    Args:
+        groups: All groups.
+        members: Indices of the linked groups.
+
+    Returns:
+        The shared features, and a function drawing the active ones among them.
+
+    Raises:
+        ValueError: If the groups admit no valid set together.
+    """
+    occurrences = Counter(key for i in members for key in groups[i][0])
+    shared = sorted(key for key, n in occurrences.items() if n > 1)
+
+    # ways_to_fill[g][n]: ways to pick the features that group g does not share,
+    # given n active shared ones. Counts that are not possible are left out.
+    ways_to_fill = []
+    for i in members:
+        features, counts = groups[i]
+        n_free = sum(occurrences[key] == 1 for key in features)
+        n_shared = len(features) - n_free
+        ways_to_fill.append(
+            {
+                n: ways
+                for n in range(n_shared + 1)
+                if (
+                    ways := sum(
+                        math.comb(n_free, j) for j in _free_counts(counts, n_free, n)
+                    )
+                )
+            }
+        )
+    max_active = [max(ways, default=-1) for ways in ways_to_fill]
+    # how much each group's state grows if shared[i] is active
+    increments = [tuple(int(key in groups[i][0]) for i in members) for key in shared]
+
+    @lru_cache(maxsize=None)
+    def n_valid(i: int, state: tuple[int, ...]) -> int:
+        """Valid sets if shared[:i] are decided and the groups have `state` active."""
+        if any(n > most for n, most in zip(state, max_active)):
+            return 0
+        if i == len(shared):
+            return math.prod(ways.get(n, 0) for n, ways in zip(state, ways_to_fill))
+        with_i = tuple(n + inc for n, inc in zip(state, increments[i]))
+        return n_valid(i + 1, state) + n_valid(i + 1, with_i)
+
+    if n_valid(0, (0,) * len(members)) == 0:
+        raise ValueError(
+            "The NChooseK constraints contradict each other: no set of active "
+            "features satisfies all of them."
+        )
+
+    def draw(rng: random.Random) -> frozenset:
+        state = (0,) * len(members)
+        active = set()
+        for i, key in enumerate(shared):
+            with_i = tuple(n + inc for n, inc in zip(state, increments[i]))
+            if rng.randrange(n_valid(i, state)) < n_valid(i + 1, with_i):
+                active.add(key)
+                state = with_i
+        return frozenset(active)
+
+    return set(shared), draw
+
+
+def _overlaps(groups: list[_Group]) -> tuple[list[_Overlap], dict[int, int]]:
+    """Builds the draw of the shared features for every set of linked groups.
 
     Returns:
         The overlaps, and the index of its overlap for every group that shares
@@ -82,77 +193,104 @@ def _overlaps(groups: List[_Group]) -> Tuple[List[_Overlap], Dict[int, int]]:
     Raises:
         ValueError: If groups sharing features admit no valid set together.
     """
-    linked: List[Tuple[set[str], List[int]]] = []  # (features, group indices)
-    for i, (features, _) in enumerate(groups):
-        touching = [c for c in linked if c[0] & set(features)]
-        merged = (set(features), [i])
-        for c in touching:
-            linked.remove(c)
-            merged[0].update(c[0])
-            merged[1].extend(c[1])
-        linked.append(merged)
-
-    overlaps: List[_Overlap] = []
-    group_overlap: Dict[int, int] = {}
-    for _, members in linked:
-        if len(members) == 1:
-            continue
-        seen = Counter(key for i in members for key in groups[i][0])
-        shared = sorted(key for key, n in seen.items() if n > 1)
-        subsets, cum_weights, total = [], [], 0
-        for on in itertools.product((False, True), repeat=len(shared)):
-            active = frozenset(key for key, flag in zip(shared, on) if flag)
-            weight = 1
-            for i in members:
-                features, counts = groups[i]
-                n_free = sum(seen[key] == 1 for key in features)
-                n_active = len(active.intersection(features))
-                weight *= sum(
-                    math.comb(n_free, j) for j in _free_counts(counts, n_free, n_active)
-                )
-            if weight:
-                total += weight
-                subsets.append(active)
-                cum_weights.append(total)
-        if not subsets:
-            raise ValueError(
-                "The NChooseK constraints contradict each other: no set of active "
-                "features satisfies all of them."
-            )
+    overlaps: list[_Overlap] = []
+    group_overlap: dict[int, int] = {}
+    for members in _linked_groups(groups):
         for i in members:
             group_overlap[i] = len(overlaps)
-        overlaps.append((set(shared), subsets, cum_weights))
+        overlaps.append(_shared_overlap(groups, members))
     return overlaps, group_overlap
 
 
 def _draw_active_features(
-    groups: List[_Group],
-    overlaps: List[_Overlap],
-    group_overlap: Dict[int, int],
+    groups: list[_Group],
+    overlaps: list[_Overlap],
+    group_overlap: dict[int, int],
     rng: random.Random,
 ) -> set[str]:
     """Draws a set of active features uniformly from all valid sets.
 
-    The active shared features of each overlap are drawn first, weighted by the
-    number of valid sets agreeing with them; then every group draws how many and
-    which of its own features are active.
+    The active shared features of each overlap are drawn first; then every group
+    draws how many and which of its own features are active.
     """
     active: set[str] = set()
-    drawn: Dict[int, frozenset] = {}
+    drawn: set[int] = set()
     for i, (features, counts) in enumerate(groups):
         shared: set[str] = set()
         if i in group_overlap:
             o = group_overlap[i]
-            shared, subsets, cum_weights = overlaps[o]
+            shared, draw = overlaps[o]
             if o not in drawn:
-                drawn[o] = rng.choices(subsets, cum_weights=cum_weights)[0]
-                active |= drawn[o]
+                drawn.add(o)
+                active |= draw(rng)
         free = [key for key in features if key not in shared]
         n_active = len(active.intersection(features)) if shared else 0
         js = _free_counts(counts, len(free), n_active)
         j = rng.choices(js, weights=[math.comb(len(free), j) for j in js])[0]
         active.update(rng.sample(free, j))
     return active
+
+
+def _sample_valid_nchoosek_features(
+    domain: Domain,
+    seed: Optional[int] = None,
+    n: int = 1,
+    max_iters: int = 1000,
+) -> list[tuple[str, ...]]:
+    """Sample sets of active feature keys uniformly from all valid subsets.
+
+    A subset is valid if, for every ``NChooseKConstraint``, the number of its
+    features in the subset lies between ``min_count`` and ``max_count``, or is
+    zero when ``none_also_valid``. A ``ContinuousInput`` with
+    ``allow_zero=True`` that is not part of any ``NChooseKConstraint`` may be
+    in the subset or not. Subsets are also rejected when pinning all inactive
+    zeroable features to zero leaves no point within the input bounds that
+    satisfies the linear constraints. Every valid and feasible subset is drawn
+    with the same probability, also when constraints share features.
+
+    Args:
+        domain: Domain to sample from.
+        seed: Random seed used to initialise the internal sampler.
+            Defaults to ``None`` (non-deterministic).
+        n: Number of combinations to draw. Defaults to 1.
+        max_iters: Maximum number of attempts per combination to find one
+            that satisfies the linear constraints. Defaults to 1000.
+
+    Returns:
+        A list of ``n`` sorted tuples of active feature keys.
+
+    Raises:
+        ValueError: If the NChooseK constraints contradict each other, or if
+            no combination satisfying the linear constraints is found within
+            ``max_iters`` attempts.
+    """
+    rng = random.Random(seed)
+    groups = _nchoosek_groups(domain)
+    overlaps, group_overlap = _overlaps(groups)
+    nchoosek_keys, allow_zero_keys = _get_zeroable_keys(domain)
+    zeroable_keys = nchoosek_keys | allow_zero_keys
+    # Each distinct subset costs at most one feasibility solve.
+    feasible: dict[frozenset, bool] = {}
+
+    results: list[tuple[str, ...]] = []
+    for _ in range(n):
+        for _ in range(max_iters):
+            active = _draw_active_features(groups, overlaps, group_overlap, rng)
+            inactive = frozenset(zeroable_keys - active)
+            if inactive not in feasible:
+                feasible[inactive] = is_linearly_feasible(domain, inactive)
+            if not feasible[inactive]:
+                continue
+            results.append(tuple(sorted(active)))
+            break
+        else:
+            raise ValueError(
+                f"Failed to sample a valid NChooseK combination after "
+                f"{max_iters} attempts. Check that the NChooseK constraints "
+                f"are compatible with the input bounds and the linear "
+                f"constraints (e.g. a mixture sum=1 forbids the empty subset).",
+            )
+    return results
 
 
 class RandomStrategy(Strategy):
@@ -245,31 +383,6 @@ class RandomStrategy(Strategy):
             n_iters += 1
         return pd.concat(valid_samples, ignore_index=True).iloc[:candidate_count]
 
-    @staticmethod
-    def _get_zeroable_keys(domain: Domain) -> Tuple[set[str], set[str]]:
-        """Collect feature keys that can take the value zero.
-
-        Returns:
-            A tuple ``(nchoosek_keys, allow_zero_singleton_keys)`` where
-            ``nchoosek_keys`` are all feature keys appearing in any
-            ``NChooseKConstraint`` and ``allow_zero_singleton_keys`` are the
-            keys of semi-continuous ``ContinuousInput``s (see
-            ``ContinuousInput.is_semicontinuous``) that are not already part of
-            an ``NChooseKConstraint``.
-        """
-        nchoosek_keys: set[str] = set()
-        for constraint in domain.constraints.get(NChooseKConstraint):
-            assert isinstance(constraint, NChooseKConstraint)
-            nchoosek_keys.update(constraint.features)
-        allow_zero_singleton_keys = {
-            feat.key
-            for feat in domain.inputs.get(ContinuousInput)
-            if isinstance(feat, ContinuousInput)
-            and feat.is_semicontinuous
-            and feat.key not in nchoosek_keys
-        }
-        return nchoosek_keys, allow_zero_singleton_keys
-
     def _sample_with_nchooseks(
         self,
         candidate_count: int,
@@ -283,7 +396,7 @@ class RandomStrategy(Strategy):
             pd.DataFrame: A DataFrame containing the sampled data.
 
         """
-        nchoosek_keys, allow_zero_keys = self._get_zeroable_keys(self.domain)
+        nchoosek_keys, allow_zero_keys = _get_zeroable_keys(self.domain)
         zeroable_keys = nchoosek_keys | allow_zero_keys
 
         if zeroable_keys:
@@ -292,7 +405,7 @@ class RandomStrategy(Strategy):
             # at most `max_combinations` distinct subsets; their multiplicities
             # in `drawn` determine how many polytope samples each subset gets.
             n_combos = min(self.max_combinations, candidate_count)
-            drawn = self.sample_valid_nchoosek_features(
+            drawn = _sample_valid_nchoosek_features(
                 domain=self.domain,
                 seed=self._get_seed(),
                 n=n_combos,
@@ -344,68 +457,6 @@ class RandomStrategy(Strategy):
         )
 
     @staticmethod
-    def sample_valid_nchoosek_features(
-        domain: Domain,
-        seed: Optional[int] = None,
-        n: int = 1,
-        max_iters: int = 1000,
-    ) -> List[Tuple[str, ...]]:
-        """Sample sets of active feature keys uniformly from all valid subsets.
-
-        A subset is valid if, for every ``NChooseKConstraint``, the number of its
-        features in the subset lies between ``min_count`` and ``max_count``, or is
-        zero when ``none_also_valid``. A ``ContinuousInput`` with
-        ``allow_zero=True`` that is not part of any ``NChooseKConstraint`` may be
-        in the subset or not. Subsets are also rejected when pinning all inactive
-        zeroable features to zero leaves no point within the input bounds that
-        satisfies the linear constraints. Every valid and feasible subset is drawn
-        with the same probability, also when constraints share features.
-
-        Args:
-            domain: Domain to sample from.
-            seed: Random seed used to initialise the internal sampler.
-                Defaults to ``None`` (non-deterministic).
-            n: Number of combinations to draw. Defaults to 1.
-            max_iters: Maximum number of attempts per combination to find one
-                that satisfies the linear constraints. Defaults to 1000.
-
-        Returns:
-            A list of ``n`` sorted tuples of active feature keys.
-
-        Raises:
-            ValueError: If the NChooseK constraints contradict each other, or if
-                no combination satisfying the linear constraints is found within
-                ``max_iters`` attempts.
-        """
-        rng = random.Random(seed)
-        groups = _nchoosek_groups(domain)
-        overlaps, group_overlap = _overlaps(groups)
-        nchoosek_keys, allow_zero_keys = RandomStrategy._get_zeroable_keys(domain)
-        zeroable_keys = nchoosek_keys | allow_zero_keys
-        # Each distinct subset costs at most one feasibility solve.
-        feasible: Dict[frozenset, bool] = {}
-
-        results: List[Tuple[str, ...]] = []
-        for _ in range(n):
-            for _ in range(max_iters):
-                active = _draw_active_features(groups, overlaps, group_overlap, rng)
-                inactive = frozenset(zeroable_keys - active)
-                if inactive not in feasible:
-                    feasible[inactive] = is_linearly_feasible(domain, inactive)
-                if not feasible[inactive]:
-                    continue
-                results.append(tuple(sorted(active)))
-                break
-            else:
-                raise ValueError(
-                    f"Failed to sample a valid NChooseK combination after "
-                    f"{max_iters} attempts. Check that the NChooseK constraints "
-                    f"are compatible with the input bounds and the linear "
-                    f"constraints (e.g. a mixture sum=1 forbids the empty subset).",
-                )
-        return results
-
-    @staticmethod
     def _sample_from_polytope(
         domain: Domain,
         n: int,
@@ -444,7 +495,7 @@ class RandomStrategy(Strategy):
             unit_scaled=False,
         )
         cleaned_eqs = []
-        fixed_features: Dict[str, float] = {  # ty: ignore[invalid-assignment]
+        fixed_features: dict[str, float] = {  # ty: ignore[invalid-assignment]
             feat.key: feat.fixed_value()[0]  # ty: ignore[not-subscriptable]
             for feat in domain.inputs.get(ContinuousInput)
             if feat.is_fixed()
@@ -467,7 +518,7 @@ class RandomStrategy(Strategy):
             else:
                 cleaned_eqs.append(eq)
 
-        fixed_features_indices: Dict[int, float] = {
+        fixed_features_indices: dict[int, float] = {
             domain.inputs.get_keys(ContinuousInput).index(key): value
             for key, value in fixed_features.items()
         }

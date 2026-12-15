@@ -1,3 +1,7 @@
+import itertools
+import os
+import subprocess
+import sys
 import warnings
 from collections import Counter
 
@@ -32,6 +36,7 @@ from bofire.data_models.samplers.api import (
     SobolSampler,
     UniformSampler,
 )
+from bofire.strategies.random import _sample_valid_nchoosek_features
 
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
@@ -356,9 +361,7 @@ def test_sample_valid_nchoosek_features_uniform_over_subsets():
     )
     domain = Domain.from_lists(inputs=inputs, constraints=[constraint])
     n_samples = 25_000
-    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
-        domain=domain, seed=0, n=n_samples
-    )
+    samples = _sample_valid_nchoosek_features(domain=domain, seed=0, n=n_samples)
     counts: dict = {}
     for s in samples:
         counts[s] = counts.get(s, 0) + 1
@@ -381,9 +384,7 @@ def test_sample_valid_nchoosek_features_none_also_valid():
         none_also_valid=True,
     )
     domain = Domain.from_lists(inputs=inputs, constraints=[constraint])
-    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
-        domain=domain, seed=1, n=2000
-    )
+    samples = _sample_valid_nchoosek_features(domain=domain, seed=1, n=2000)
     unique = set(samples)
     # Valid subsets: () + C(3,2) + C(3,3) = 1 + 3 + 1 = 5
     assert len(unique) == 5
@@ -398,9 +399,7 @@ def test_sample_valid_nchoosek_features_allow_zero_singletons():
         ContinuousInput(key="c", bounds=(0.1, 1)),
     ]
     domain = Domain.from_lists(inputs=inputs)
-    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
-        domain=domain, seed=2, n=2000
-    )
+    samples = _sample_valid_nchoosek_features(domain=domain, seed=2, n=2000)
     unique = set(samples)
     # Each of {a, b} can be on or off independently -> 4 subsets
     assert unique == {(), ("a",), ("b",), ("a", "b")}
@@ -410,9 +409,7 @@ def test_sample_valid_nchoosek_features_empty_returns_empty_tuple():
     """Domain without NChooseK and without allow_zero features yields ()."""
     inputs = [ContinuousInput(key="x", bounds=(0, 1))]
     domain = Domain.from_lists(inputs=inputs)
-    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
-        domain=domain, seed=3, n=4
-    )
+    samples = _sample_valid_nchoosek_features(domain=domain, seed=3, n=4)
     assert samples == [(), (), (), ()]
 
 
@@ -446,9 +443,7 @@ def test_sample_valid_nchoosek_features_only_feasible_subsets():
             ),
         ],
     )
-    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
-        domain=domain, seed=1, n=500
-    )
+    samples = _sample_valid_nchoosek_features(domain=domain, seed=1, n=500)
     # {a}, {b} and {a, b} cannot reach a sum of 1
     assert set(samples) == {("c",), ("a", "c"), ("b", "c")}
 
@@ -464,9 +459,7 @@ def test_sample_valid_nchoosek_features_no_feasible_subset():
         ],
     )
     with pytest.raises(ValueError, match="Failed to sample a valid NChooseK"):
-        strategies.RandomStrategy.sample_valid_nchoosek_features(
-            domain=domain, seed=1, n=1, max_iters=20
-        )
+        _sample_valid_nchoosek_features(domain=domain, seed=1, n=1, max_iters=20)
 
 
 def test_ask_nchoosek_with_mixture_constraint():
@@ -592,9 +585,7 @@ def test_sample_valid_nchoosek_features_uniform_with_overlap():
             ),
         ],
     )
-    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
-        domain=domain, seed=0, n=5_000
-    )
+    samples = _sample_valid_nchoosek_features(domain=domain, seed=0, n=5_000)
     counts = Counter(samples)
     assert set(counts) == {(), ("a",), ("b",), ("c",), ("a", "c")}
     assert all(abs(n - 1_000) < 150 for n in counts.values())
@@ -603,7 +594,7 @@ def test_sample_valid_nchoosek_features_uniform_with_overlap():
 def test_sample_valid_nchoosek_features_tight_overlapping_constraints():
     """Four "exactly 2 of 6" constraints, each overlapping the next by four
     features: few combinations of independent per-constraint draws satisfy all
-    of them, yet valid sets exist."""
+    of them, yet valid sets exist. Every valid set must be drawn equally often."""
     keys = [f"x{i}" for i in range(12)]
     constraints = [
         NChooseKConstraint(
@@ -615,13 +606,20 @@ def test_sample_valid_nchoosek_features_tight_overlapping_constraints():
         inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
         constraints=constraints,
     )
-    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
-        domain=domain, seed=0, n=100
-    )
-    for sample in samples:
-        assert all(
-            c.count_is_valid(len(set(sample) & set(c.features))) for c in constraints
+    valid = {
+        tuple(sorted(k for k, on in zip(keys, flags) if on))
+        for flags in itertools.product((False, True), repeat=len(keys))
+        if all(
+            c.count_is_valid(sum(on for k, on in zip(keys, flags) if k in c.features))
+            for c in constraints
         )
+    }
+    n = 20_000
+    counts = Counter(_sample_valid_nchoosek_features(domain=domain, seed=0, n=n))
+    assert set(counts) == valid
+    expected = n / len(valid)
+    tolerance = 5 * (expected * (1 - 1 / len(valid))) ** 0.5
+    assert all(abs(c - expected) < tolerance for c in counts.values())
 
 
 def test_sample_valid_nchoosek_features_contradictory_constraints():
@@ -637,6 +635,47 @@ def test_sample_valid_nchoosek_features_contradictory_constraints():
         ],
     )
     with pytest.raises(ValueError, match="contradict"):
-        strategies.RandomStrategy.sample_valid_nchoosek_features(
-            domain=domain, seed=0, n=1
-        )
+        _sample_valid_nchoosek_features(domain=domain, seed=0, n=1)
+
+
+def test_ask_is_reproducible_across_processes():
+    # A set of strings iterates in a different order in every process, so any
+    # draw that follows it gives other samples for the same seed.
+    script = """
+import pandas as pd
+from bofire.data_models.constraints.api import NChooseKConstraint
+from bofire.data_models.domain.api import Domain
+from bofire.data_models.features.api import ContinuousInput, ContinuousOutput
+import bofire.data_models.strategies.api as data_models
+import bofire.strategies.api as strategies
+
+inputs = [
+    ContinuousInput(key=key, bounds=(0.1, 1), allow_zero=True)
+    for key in ["a", "b", "c", "d"]
+] + [ContinuousInput(key=key, bounds=(0, 1)) for key in ["u", "v", "w", "x", "y"]]
+domain = Domain.from_lists(
+    inputs=inputs,
+    outputs=[ContinuousOutput(key="o")],
+    constraints=[
+        NChooseKConstraint(
+            features=["u", "v", "w", "x"], min_count=1, max_count=2, none_also_valid=False
+        ),
+        NChooseKConstraint(
+            features=["w", "x", "y"], min_count=1, max_count=2, none_also_valid=False
+        ),
+    ],
+)
+strategy = strategies.RandomStrategy(data_model=data_models.RandomStrategy(domain=domain, seed=7))
+print(strategy.ask(20).round(8).to_csv())
+"""
+    outputs = {
+        subprocess.run(
+            [sys.executable, "-c", script],
+            env={**os.environ, "PYTHONHASHSEED": str(hash_seed)},
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        for hash_seed in (1, 2, 3)
+    }
+    assert len(outputs) == 1
