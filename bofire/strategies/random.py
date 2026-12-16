@@ -1,9 +1,8 @@
 import math
-import random
 import warnings
 from collections import Counter
 from copy import deepcopy
-from typing import Dict, List, Optional, Tuple, cast
+from typing import Optional, cast
 
 import numpy as np
 import pandas as pd
@@ -31,7 +30,7 @@ from bofire.data_models.features.api import (
 from bofire.data_models.samplers.api import AnySampler, UniformSampler
 from bofire.strategies.progress import AskProgressCallback
 from bofire.strategies.strategy import Strategy, make_strategy
-from bofire.utils.linear_feasibility import is_linearly_feasible
+from bofire.utils.nchoosek_sampler import ActiveSetSampler
 from bofire.utils.torch_tools import (
     get_interpoint_constraints,
     get_linear_constraints,
@@ -129,30 +128,6 @@ class RandomStrategy(Strategy):
             n_iters += 1
         return pd.concat(valid_samples, ignore_index=True).iloc[:candidate_count]
 
-    @staticmethod
-    def _get_zeroable_keys(domain: Domain) -> Tuple[set[str], set[str]]:
-        """Collect feature keys that can take the value zero.
-
-        Returns:
-            A tuple ``(nchoosek_keys, allow_zero_singleton_keys)`` where
-            ``nchoosek_keys`` are all feature keys appearing in any
-            ``NChooseKConstraint`` and ``allow_zero_singleton_keys`` are the
-            keys of ``ContinuousInput``s with ``allow_zero=True`` that are
-            not already part of an ``NChooseKConstraint``.
-        """
-        nchoosek_keys: set[str] = set()
-        for constraint in domain.constraints.get(NChooseKConstraint):
-            assert isinstance(constraint, NChooseKConstraint)
-            nchoosek_keys.update(constraint.features)
-        allow_zero_singleton_keys = {
-            feat.key
-            for feat in domain.inputs.get(ContinuousInput)
-            if isinstance(feat, ContinuousInput)
-            and feat.allow_zero
-            and feat.key not in nchoosek_keys
-        }
-        return nchoosek_keys, allow_zero_singleton_keys
-
     def _sample_with_nchooseks(
         self,
         candidate_count: int,
@@ -166,8 +141,8 @@ class RandomStrategy(Strategy):
             pd.DataFrame: A DataFrame containing the sampled data.
 
         """
-        nchoosek_keys, allow_zero_keys = self._get_zeroable_keys(self.domain)
-        zeroable_keys = nchoosek_keys | allow_zero_keys
+        sampler = ActiveSetSampler(self.domain)
+        zeroable_keys = sampler.zeroable_keys
 
         if zeroable_keys:
             # Draw a uniform sample of valid active-feature subsets (one per
@@ -175,10 +150,9 @@ class RandomStrategy(Strategy):
             # at most `max_combinations` distinct subsets; their multiplicities
             # in `drawn` determine how many polytope samples each subset gets.
             n_combos = min(self.max_combinations, candidate_count)
-            drawn = self.sample_valid_nchoosek_features(
-                domain=self.domain,
-                seed=self._get_seed(),
+            drawn = sampler.sample(
                 n=n_combos,
+                seed=self._get_seed(),
                 max_iters=self.nchoosek_max_iters,
             )
             combinations = Counter(drawn)
@@ -227,94 +201,6 @@ class RandomStrategy(Strategy):
         )
 
     @staticmethod
-    def sample_valid_nchoosek_features(
-        domain: Domain,
-        seed: Optional[int] = None,
-        n: int = 1,
-        max_iters: int = 1000,
-    ) -> List[Tuple[str, ...]]:
-        """Sample sets of active feature keys uniformly from all valid subsets.
-
-        Includes (a) one group per ``NChooseKConstraint`` (respecting
-        ``min_count``, ``max_count``, and ``none_also_valid``) and (b) one
-        singleton group per ``ContinuousInput`` with ``allow_zero=True`` that
-        is not already part of any ``NChooseKConstraint``.
-
-        Within each group the subset size ``k`` is drawn with probability
-        proportional to ``C(n, k)`` and ``k`` features are then chosen
-        uniformly, so the per-group distribution is uniform over all valid
-        subsets. When ``NChooseKConstraint``s share features, the per-group
-        union may violate one of the constraints; in that case rejection
-        sampling is used (up to ``max_iters`` attempts per drawn combination).
-        Subsets are also rejected when pinning all inactive zeroable features
-        to zero leaves no point within the input bounds that satisfies the
-        linear constraints, so every returned subset is feasible. The
-        resulting distribution is uniform over the feasible subsets.
-
-        Args:
-            domain: Domain to sample from.
-            seed: Random seed used to initialise the internal sampler.
-                Defaults to ``None`` (non-deterministic).
-            n: Number of combinations to draw. Defaults to 1.
-            max_iters: Maximum number of rejection-sampling attempts per
-                drawn combination. Defaults to 1000.
-
-        Returns:
-            A list of ``n`` sorted tuples of active feature keys.
-
-        Raises:
-            ValueError: If a valid and feasible combination is not found
-                within ``max_iters`` attempts.
-        """
-        rng = random.Random(seed)
-        groups: List[Tuple[List[str], List[int], List[int]]] = []
-        nchoosek_cons = list(domain.constraints.get(NChooseKConstraint))
-        con_feature_sets: List[set[str]] = []
-        for con in nchoosek_cons:
-            assert isinstance(con, NChooseKConstraint)
-            ks = list(range(con.min_count, con.max_count + 1))
-            if con.none_also_valid and 0 not in ks:
-                ks.insert(0, 0)
-            weights = [math.comb(len(con.features), k) for k in ks]
-            groups.append((con.features, ks, weights))
-            con_feature_sets.append(set(con.features))
-        nchoosek_keys, allow_zero_keys = RandomStrategy._get_zeroable_keys(domain)
-        for key in allow_zero_keys:
-            groups.append(([key], [0, 1], [1, 1]))
-        zeroable_keys = nchoosek_keys | allow_zero_keys
-        # Each distinct subset costs at most one feasibility solve.
-        feasible: Dict[frozenset, bool] = {}
-
-        results: List[Tuple[str, ...]] = []
-        for _ in range(n):
-            for _ in range(max_iters):
-                active: set[str] = set()
-                for features, ks, weights in groups:
-                    k = rng.choices(ks, weights=weights, k=1)[0]
-                    active.update(rng.sample(features, k))
-                if not all(
-                    (con.none_also_valid and len(active & fset) == 0)
-                    or con.min_count <= len(active & fset) <= con.max_count
-                    for con, fset in zip(nchoosek_cons, con_feature_sets)
-                ):
-                    continue
-                inactive = frozenset(zeroable_keys - active)
-                if inactive not in feasible:
-                    feasible[inactive] = is_linearly_feasible(domain, inactive)
-                if not feasible[inactive]:
-                    continue
-                results.append(tuple(sorted(active)))
-                break
-            else:
-                raise ValueError(
-                    f"Failed to sample a valid NChooseK combination after "
-                    f"{max_iters} attempts. Check that the NChooseK constraints "
-                    f"are compatible with the input bounds and the linear "
-                    f"constraints (e.g. a mixture sum=1 forbids the empty subset).",
-                )
-        return results
-
-    @staticmethod
     def _sample_from_polytope(
         domain: Domain,
         n: int,
@@ -353,7 +239,7 @@ class RandomStrategy(Strategy):
             unit_scaled=False,
         )
         cleaned_eqs = []
-        fixed_features: Dict[str, float] = {  # ty: ignore[invalid-assignment]
+        fixed_features: dict[str, float] = {  # ty: ignore[invalid-assignment]
             feat.key: feat.fixed_value()[0]  # ty: ignore[not-subscriptable]
             for feat in domain.inputs.get(ContinuousInput)
             if feat.is_fixed()
@@ -376,7 +262,7 @@ class RandomStrategy(Strategy):
             else:
                 cleaned_eqs.append(eq)
 
-        fixed_features_indices: Dict[int, float] = {
+        fixed_features_indices: dict[int, float] = {
             domain.inputs.get_keys(ContinuousInput).index(key): value
             for key, value in fixed_features.items()
         }
