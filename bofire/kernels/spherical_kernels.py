@@ -144,6 +144,22 @@ class SphericalLinearKernel(gpytorch.kernels.RBFKernel):
             # ARD case: return learnable lengthscale from parent class
             return super().lengthscale
 
+    @lengthscale.setter
+    def lengthscale(self, value: torch.Tensor | float) -> None:
+        lengthscale = self.lengthscale
+        value = torch.as_tensor(
+            value, dtype=lengthscale.dtype, device=lengthscale.device
+        )
+        if not torch.all(torch.isfinite(value) & (value > 0)):
+            raise ValueError(
+                "SphericalLinearKernel lengthscale must be positive and finite."
+            )
+        if self.ard_num_dims is None:
+            with torch.no_grad():
+                self._fixed_lengthscale.copy_(value)
+        else:
+            self._set_lengthscale(value)
+
     def forward(self, x1: torch.Tensor, x2: torch.Tensor, diag: bool = False, **params):  # noqa: D102
         # Get constants
         lengthscale: torch.Tensor = self.lengthscale

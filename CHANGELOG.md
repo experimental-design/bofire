@@ -9,6 +9,10 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 ### Changed
 - The Tests workflow reports slow tests and prints a traceback when a test phase runs for 15 minutes. Manual runs can pass pytest arguments to the latest BoTorch job (#867).
 
+### Fixed
+- `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).
+- `NChooseKConstraint` rejects negative `min_count` and `max_count` instead of silently accepting a constraint that no point can satisfy.
+
 ## [0.6.0] - 2026-12-02 - BREAKING
 
 ### Added
@@ -30,6 +34,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 - SHAP feature importance supports categorical outputs by explaining every category probability, including multiclass and mixed continuous/categorical output predictors.
 - `strategy.ask(n, progress_callback=fn)` reports progress of the acquisition-function optimization. `fn` receives an `AskProgressData` (`step`, `value`) for every inner-optimizer iteration of `BotorchOptimizer`, every generation of `GeneticAlgorithmOptimizer`, every batch of up to 2048 choices scored in an exhaustive search over a purely categorical domain, and every solver iteration of `DoEStrategy` (where `value` is the design criterion, higher is better). Callables never enter data models. `optimize_acqf_mixed_alternating` cannot report progress and emits a `UserWarning` instead. `StepwiseStrategy` forwards the callback to the active step; strategies that do not optimize anything iteratively ignore it.
 - `DistinguishableValuesCondition`, a `StepwiseStrategy` condition that keeps a step active until every listed feature shows enough distinguishable values, e.g. to keep exploring until the inputs are spread out.
+- `get_optimality_score(domain, design, criterion)` in `bofire.strategies.api` evaluates a DoE optimality criterion (D, A, E, G, K, I, space filling) on any design, e.g. to compare a `DoEStrategy` result with a hand-made design. It returns the value the strategy minimizes, so smaller is better.
 
 ### Deprecated
 - The non-log acquisition functions `qEI`, `qNEI`, `qEHVI` and `qNEHVI` now emit a `DeprecationWarning` on construction and will be removed in a future release. Use `qLogEI`, `qLogNEI`, `qLogEHVI` and `qLogNEHVI` instead: they optimize the same quantity in log space, which keeps a usable gradient where the plain formulations underflow to zero.
