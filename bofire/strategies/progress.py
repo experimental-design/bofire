@@ -18,7 +18,7 @@ class AskProgressData:
             exhaustive search over a purely categorical domain has no
             iterations: it counts the batches of up to 2048 choices that were
             scored, over all requested candidates. For design of experiments it
-            is the solver iteration.
+            is the running count of solver iterations across all restarts.
         value: The acquisition value, or for design of experiments the design
             criterion (higher is better), or None if unavailable. For the
             genetic algorithm it is the best value in the current population.

@@ -960,7 +960,7 @@ def test_partially_fixed_experiments():
         )
 
 
-def _progress_events(optimizer):
+def _progress_events(optimizer, n_restarts=1):
     domain = Domain.from_lists(
         inputs=[ContinuousInput(key=f"x{i + 1}", bounds=(0, 1)) for i in range(4)],
         outputs=[ContinuousOutput(key="y")],
@@ -977,6 +977,7 @@ def _progress_events(optimizer):
         optimizer=optimizer,
         seed=1,
         callback=events.append,
+        n_restarts=n_restarts,
     )
     return events
 
@@ -998,3 +999,126 @@ def test_find_local_max_progress_with_ipopt_warns_and_reports_nothing():
     with pytest.warns(UserWarning, match="Progress is not reported"):
         events = _progress_events("ipopt")
     assert events == []
+
+
+def _box_domain():
+    return Domain.from_lists(
+        inputs=[ContinuousInput(key=f"x{i + 1}", bounds=(0, 1)) for i in range(2)],
+        outputs=[ContinuousOutput(key="y")],
+    )
+
+
+def _linear_d_optimality(domain, n_experiments=4):
+    return get_objective_function(
+        criterion=DOptimalityCriterion(formula="linear"),
+        domain=domain,
+        n_experiments=n_experiments,
+    )
+
+
+def _patch_solver(monkeypatch, solutions=None, bounds=None):
+    """Replaces the solver: returns ``solutions`` in turn, or the start itself
+    when ``solutions`` is None. Returns the list of starts it was called with
+    and appends the bounds of every call to ``bounds``, if given."""
+    starts = []
+    remaining = None if solutions is None else list(solutions)
+
+    def fake_minimize(objective_function, x0, **kwargs):
+        starts.append(x0.copy())
+        if bounds is not None:
+            bounds.append(list(kwargs["bounds"]))
+        return x0 if remaining is None else remaining.pop(0)
+
+    monkeypatch.setattr("bofire.strategies.doe.design._minimize", fake_minimize)
+    return starts
+
+
+def test_find_local_max_restarts_returns_best_solve(monkeypatch):
+    domain = _box_domain()
+    objective = _linear_d_optimality(domain)
+    starts = _patch_solver(monkeypatch)
+    design = find_local_max(domain, objective, n_restarts=4, seed=3)
+    assert len(starts) == 4
+    assert len({s.tobytes() for s in starts}) == 4
+    best = min(starts, key=objective.evaluate)
+    np.testing.assert_array_equal(design.to_numpy().flatten(), best)
+
+
+def test_find_local_max_first_restart_matches_single_start(monkeypatch):
+    domain = _box_domain()
+    objective = _linear_d_optimality(domain)
+    single = _patch_solver(monkeypatch)
+    find_local_max(domain, objective, seed=3)
+    several = _patch_solver(monkeypatch)
+    find_local_max(domain, objective, n_restarts=3, seed=3)
+    np.testing.assert_array_equal(single[0], several[0])
+
+
+def test_find_local_max_restarts_prefer_feasible_design(monkeypatch):
+    domain = _box_domain()
+    objective = _linear_d_optimality(domain)
+    feasible = np.array([0.1, 0.1, 0.9, 0.1, 0.1, 0.9, 0.9, 0.9])
+    # twice the spread: a better criterion value, but outside the bounds
+    infeasible = 2 * feasible
+    assert objective.evaluate(infeasible) < objective.evaluate(feasible)
+    _patch_solver(monkeypatch, [infeasible, feasible])
+    design = find_local_max(domain, objective, n_restarts=2, seed=3)
+    np.testing.assert_array_equal(design.to_numpy().flatten(), feasible)
+
+
+def test_find_local_max_restarts_all_infeasible_returns_best_and_warns(
+    monkeypatch,
+):
+    domain = _box_domain()
+    objective = _linear_d_optimality(domain)
+    base = np.array([0.1, 0.1, 0.9, 0.1, 0.1, 0.9, 0.9, 0.9])
+    _patch_solver(monkeypatch, [2 * base, 3 * base])
+    with pytest.warns(UserWarning, match="do not lie inside the domain"):
+        design = find_local_max(domain, objective, n_restarts=2, seed=3)
+    np.testing.assert_array_equal(design.to_numpy().flatten(), 3 * base)
+
+
+def test_find_local_max_restarts_keep_fixed_experiments(monkeypatch):
+    domain = _box_domain()
+    objective = _linear_d_optimality(domain)
+    starts = _patch_solver(monkeypatch)
+    fixed = pd.DataFrame({"x1": [0.5], "x2": [0.25]})
+    find_local_max(domain, objective, fixed_experiments=fixed, n_restarts=3, seed=3)
+    assert all(np.array_equal(s[:2], [0.5, 0.25]) for s in starts)
+
+
+@pytest.mark.parametrize("optimizer", ["pounce", "scipy"])
+def test_find_local_max_restarts_report_progress_continuously(optimizer):
+    if optimizer == "pounce" and not POUNCE_AVAILABLE:
+        pytest.skip("requires pounce")
+    single = _progress_events(optimizer)
+    events = _progress_events(optimizer, n_restarts=2)
+    assert len(events) > len(single)
+    assert [e.step for e in events] == list(range(1, len(events) + 1))
+
+
+def _nchoosek_zero_patterns(monkeypatch, seed):
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=f"x{i + 1}", bounds=(0, 1)) for i in range(5)],
+        outputs=[ContinuousOutput(key="y")],
+        constraints=[
+            NChooseKConstraint(
+                features=[f"x{i + 1}" for i in range(5)],
+                min_count=0,
+                max_count=2,
+                none_also_valid=True,
+            )
+        ],
+    )
+    bounds = []
+    _patch_solver(monkeypatch, bounds=bounds)
+    find_local_max(
+        domain, _linear_d_optimality(domain, n_experiments=8), n_restarts=3, seed=seed
+    )
+    return [tuple(b == (0, 0) for b in restart) for restart in bounds]
+
+
+def test_find_local_max_restarts_redraw_nchoosek_patterns(monkeypatch):
+    patterns = _nchoosek_zero_patterns(monkeypatch, seed=3)
+    assert len(set(patterns)) == 3
+    assert patterns == _nchoosek_zero_patterns(monkeypatch, seed=3)

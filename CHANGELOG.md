@@ -6,6 +6,13 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
+### Added
+- `DoEStrategy.n_restarts` (default 1) solves the design problem from that many random starting designs and returns the best design that satisfies the constraints, which makes a poor local optimum less likely (#351). `step` of the progress callback counts on across restarts.
+
+### Changed
+- In `DoEStrategy`, the inputs pinned to zero to satisfy an NChooseK constraint are now drawn with the strategy's `seed`, and drawn anew for every restart. Seeded designs with NChooseK constraints are therefore reproducible, and differ from those of earlier versions.
+- `find_local_max` no longer takes the `sampling` argument, which had no effect.
+
 ### Fixed
 - Optimization dependencies temporarily require PyTorch below 2.16 until a compatible `linear_operator` release is available.
 - `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).
