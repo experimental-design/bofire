@@ -6,6 +6,9 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
+### Changed
+- The Tests workflow reports slow tests and prints a traceback when a test phase runs for 15 minutes. Manual runs can pass pytest arguments to the latest BoTorch job (#867).
+
 ### Fixed
 - Optimization dependencies temporarily require PyTorch below 2.16 until a compatible `linear_operator` release is available.
 - `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).
