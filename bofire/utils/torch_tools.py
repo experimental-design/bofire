@@ -869,7 +869,6 @@ def get_initial_conditions_generator(
     return generator
 
 
-@torch.jit.script
 def interp1d(
     x: torch.Tensor,
     y: torch.Tensor,

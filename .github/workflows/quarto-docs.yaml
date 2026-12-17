@@ -29,7 +29,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          # Temporary until a linear_operator release supports PyTorch 2.16.
+          pip install "torch<2.16" --index-url https://download.pytorch.org/whl/cpu
           pip install ".[optimization,cheminfo]" jupyter jupyter-cache nbformat nbclient quartodoc seaborn
 
       - name: Set up Quarto

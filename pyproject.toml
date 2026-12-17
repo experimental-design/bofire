@@ -36,6 +36,7 @@ dependencies = [
 [project.optional-dependencies]
 optimization = [
     "botorch[fully_bayesian]>=0.18.1",
+    "torch<2.16", # Temporary until a linear_operator release supports PyTorch 2.16.
     "pounce-solver>=0.16,<1",
     "numpy<2.5.0", # we pin due to some incompatibility with shap under uv dependency resolution
     "multiprocess",
@@ -58,6 +59,7 @@ tests = ["pytest", "pytest-cov", "papermill"]
 docs = ["jupyter", "jupyter-cache", "matplotlib", "seaborn"]
 all = [
     "botorch[fully_bayesian]>=0.18.1",
+    "torch<2.16", # Temporary until a linear_operator release supports PyTorch 2.16.
     "pounce-solver>=0.16,<1",
     "numpy<2.5.0", # we pin due to some incompatibility with shap under uv dependency resolution
     "multiprocess",
