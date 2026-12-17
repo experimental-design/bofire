@@ -570,6 +570,31 @@ def test_map_spherical_linear_kernel():
     assert hasattr(k_with_prior, "lengthscale_prior")
 
 
+def test_spherical_linear_kernel_keyed_bounds():
+    kernel = SphericalLinearKernel(ard=False, bounds={"x": (-4, 5), "z": (6, 10)})
+    k = kernels.map(
+        kernel,
+        batch_shape=torch.Size(),
+        active_dims=[2, 0],
+        features_to_idx_mapper=lambda keys: [{"x": 0, "z": 2}[key] for key in keys],
+    )
+    torch.testing.assert_close(k._mins, torch.tensor([6.0, -4.0]))
+    torch.testing.assert_close(k._maxs, torch.tensor([10.0, 5.0]))
+
+
+def test_spherical_linear_kernel_rejects_inactive_bounds():
+    kernel = SphericalLinearKernel(bounds={"x": (-4, 5)})
+    with pytest.raises(
+        ValueError, match="Bounds feature 'x' must be an active scalar input"
+    ):
+        kernels.map(
+            kernel,
+            batch_shape=torch.Size(),
+            active_dims=[1, 2],
+            features_to_idx_mapper=lambda keys: [0],
+        )
+
+
 def test_spherical_linear_kernel_bounds():
     """Test SphericalLinearKernel with bounds (-1, 1) to verify buffer values."""
     input_dim = 5

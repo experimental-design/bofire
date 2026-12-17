@@ -6,6 +6,9 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
+### Changed
+- `SphericalLinearKernel` derives default bounds from continuous inputs and scales them with the surrogate. Use a mapping keyed by feature to override individual bounds. Existing explicit pairs and lists keep their kernel-space meaning. `WedgeKernel` requires explicit pair or list bounds on a `SphericalLinearKernel` base kernel.
+
 ### Fixed
 - Optimization dependencies temporarily require PyTorch below 2.16 until a compatible `linear_operator` release is available.
 - `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).
