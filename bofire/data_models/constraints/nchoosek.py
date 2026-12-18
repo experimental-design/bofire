@@ -1,3 +1,4 @@
+import warnings
 from typing import Dict, Literal, Union
 
 import numpy as np
@@ -60,6 +61,7 @@ class NChooseKConstraint(IntrapointConstraint):
 
     def validate_inputs(self, inputs: Inputs):
         keys = inputs.get_keys([ContinuousInput, DiscreteInput])
+        zero_lower_bound_keys = []
         for f in self.features:
             if f not in keys:
                 raise ValueError(
@@ -78,6 +80,18 @@ class NChooseKConstraint(IntrapointConstraint):
                     f"bound with `allow_zero=True`. Got bounds[0]={feature_.bounds[0]} "
                     f"and allow_zero={feature_.allow_zero}.",
                 )
+            if feature_.bounds[0] == 0:
+                zero_lower_bound_keys.append(f)
+        if self.min_count > 0 and zero_lower_bound_keys:
+            warnings.warn(
+                f"NChooseK features {zero_lower_bound_keys} have a zero lower bound. "
+                "The optimizer may set an intended active feature to zero, producing "
+                "fewer nonzero features than min_count. Choose meaningful positive "
+                "lower bounds with allow_zero=True, or set min_count=0 if no minimum "
+                "is required.",
+                UserWarning,
+                stacklevel=2,
+            )
 
     @model_validator(mode="after")
     def validate_counts(self):
