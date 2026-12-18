@@ -629,7 +629,9 @@ def _constraint_patterns(
     patterns_of_constraint = []
     n_features = len(constraint.features)
     ind = [i for i, key in enumerate(all_keys) if key in constraint.features]
-    for k in range(max(constraint.min_count, 1), constraint.max_count + 1):
+    for k in range(constraint.max_count + 1):
+        if not constraint.count_is_valid(k):
+            continue
         n_inactive = n_features - k
         if n_inactive > 0:
             for combo in combinations(ind, r=n_inactive):
@@ -658,6 +660,9 @@ def _merge_two(
     returns: merged {feature_index: is_active} dict if no conflicts, else None
 
     """
+    if not patterns_of_constraint_a or not patterns_of_constraint_b:
+        return []
+
     # Identify shared feature indices between the two sides.
     shared = set(patterns_of_constraint_a[0].keys()).intersection(
         set(patterns_of_constraint_b[0].keys())

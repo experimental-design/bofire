@@ -37,6 +37,7 @@ from bofire.data_models.acquisition_functions.api import (
 )
 from bofire.data_models.constraints.api import (
     InterpointEqualityConstraint,
+    LinearEqualityConstraint,
     NChooseKConstraint,
 )
 from bofire.data_models.domain.api import Domain, Inputs, Outputs
@@ -704,3 +705,37 @@ def test_sobo_semicontinuous_through_pruning():
         assert v == pytest.approx(0.0, abs=1e-3) or (
             lb - 1e-3 <= v <= ub + 1e-3
         ), f"{key}={v} fell into the semi-continuity gap (0, {lb})"
+
+
+def test_sobo_nchoosek_positive_lower_bound_mixture():
+    keys = [f"x{i}" for i in range(4)]
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key=key, bounds=(0.05, 1), allow_zero=True) for key in keys
+        ],
+        outputs=[ContinuousOutput(key="y", objective=MaximizeObjective())],
+        constraints=[
+            NChooseKConstraint(
+                features=keys, min_count=3, max_count=3, none_also_valid=False
+            ),
+            LinearEqualityConstraint(features=keys, coefficients=[1] * 4, rhs=1),
+        ],
+    )
+    experiments = pd.DataFrame(
+        [
+            [0.0, 0.2, 0.3, 0.5],
+            [0.2, 0.0, 0.3, 0.5],
+            [0.2, 0.3, 0.0, 0.5],
+            [0.2, 0.3, 0.5, 0.0],
+            [0.0, 0.4, 0.4, 0.2],
+            [0.4, 0.0, 0.2, 0.4],
+        ],
+        columns=keys,
+    )
+    experiments["y"] = experiments[keys].to_numpy() @ np.arange(4)
+    experiments["valid_y"] = 1
+    strategy = SoboStrategy(data_model=data_models.SoboStrategy(domain=domain, seed=0))
+    strategy.tell(experiments)
+    candidates = strategy.ask(1)
+    domain.validate_candidates(candidates, only_inputs=True, tol=1e-5)
+    assert ((candidates[keys] > 1e-5).sum(axis=1) == 3).all()

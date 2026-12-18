@@ -1,3 +1,4 @@
+import warnings
 from math import nan
 
 import numpy as np
@@ -149,6 +150,42 @@ def test_valid_constraints_in_domain(outputs, inputs, constraints):
         outputs=outputs,
         constraints=constraints,
     )
+
+
+@pytest.mark.parametrize(
+    "min_count, bounds, expected_keys",
+    [
+        (1, [(0, 1), (0, 1)], ["x1", "x2"]),
+        (1, [(0, 1), (0.1, 1)], ["x1"]),
+        (0, [(0, 1), (0, 1)], []),
+        (1, [(0.1, 1), (0.1, 1)], []),
+    ],
+)
+def test_nchoosek_zero_lower_bound_warning(min_count, bounds, expected_keys):
+    inputs = [
+        ContinuousInput(key=f"x{i}", bounds=bound, allow_zero=bound[0] > 0)
+        for i, bound in enumerate(bounds, start=1)
+    ]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        Domain.from_lists(
+            inputs=inputs,
+            constraints=[
+                NChooseKConstraint(
+                    features=["x1", "x2"],
+                    min_count=min_count,
+                    max_count=2,
+                    none_also_valid=False,
+                )
+            ],
+        )
+    matching = [w for w in caught if "zero lower bound" in str(w.message)]
+    assert len(matching) == bool(expected_keys)
+    if expected_keys:
+        message = str(matching[0].message)
+        assert all(key in message for key in expected_keys)
+        assert "min_count=0" in message
+        assert "allow_zero=True" in message
 
 
 @pytest.mark.parametrize(

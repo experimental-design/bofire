@@ -3,6 +3,44 @@ title: Design with NChooseK constraint
 jupyter: python3
 ---
 
+## Active inputs and minimum counts
+
+An NChooseK constraint counts inputs whose absolute value exceeds the validation
+tolerance as active. Zero is inactive. A continuous input with bounds `(0, 1)`
+is valid in an NChooseK constraint, but with `min_count > 0` an optimizer may
+choose zero for an input that was intended to be active. This can yield fewer
+active inputs than required. BoFire warns about this combination when the domain
+is constructed; the warning does not enforce the minimum count.
+
+If a minimum amount is meaningful for an active component, specify a positive
+lower bound and `allow_zero=True` for each constrained component. For example:
+
+```python
+from bofire.data_models.constraints.api import NChooseKConstraint
+from bofire.data_models.features.api import ContinuousInput
+
+inputs = [
+    ContinuousInput(key=f"x{i}", bounds=(0.05, 1), allow_zero=True)
+    for i in range(3)
+]
+constraint = NChooseKConstraint(
+    features=["x0", "x1", "x2"],
+    min_count=2,
+    max_count=2,
+    none_also_valid=False,
+)
+```
+
+Each component may then be exactly zero or lie within `[0.05, 1]`. Choose the
+lower bound based on the experiment and sufficiently above numerical tolerances:
+candidate validation normally uses `1e-5`, or `1e-4` for DoE. A tiny positive
+lower bound can still be counted as zero. Alternatively, set `min_count=0` if
+the application does not require a minimum; this changes the constraint.
+Candidate validation raises by default if constraints are violated. Passing
+`raise_validation_error=False` to `strategy.ask` changes that check to a warning,
+but does not make the returned candidates valid.
+
+## DoE patterns
 
 The doe subpackage also supports problems with NChooseK constraints. Since the interior-point solver has problems finding feasible solutions
 using the gradient of the NChooseK constraint violation, a closely related (but stricter) constraint that suffices
@@ -35,6 +73,10 @@ can still become zero during optimization, so minimum active counts are not guar
 by the linear check alone.
 
 Overlapping NChooseK constraints are merged consistently before the linear checks.
+When `min_count=0` or `none_also_valid=True`, the all-zero pattern is included
+if it is compatible with overlapping NChooseK constraints and passes the
+input-bound and linear-feasibility checks. Including a pattern does not guarantee
+that every design will contain it.
 
 You can find an example for a problem with NChooseK constraints and additional linear constraints imposed on the same variables.
 
