@@ -1,6 +1,7 @@
 import warnings
 
 import numpy as np
+import pandas as pd
 import pytest
 from botorch.exceptions.errors import InfeasibilityError
 from pandas.testing import assert_frame_equal
@@ -18,6 +19,7 @@ from bofire.data_models.constraints.api import (
     SelectionCondition,
     ThresholdCondition,
 )
+from bofire.data_models.constraints.constraint import ConstraintNotFulfilledError
 from bofire.data_models.domain.api import Domain, Inputs, Outputs
 from bofire.data_models.features.api import (
     CategoricalInput,
@@ -31,6 +33,34 @@ from bofire.data_models.samplers.api import (
     SobolSampler,
     UniformSampler,
 )
+
+
+@pytest.mark.parametrize("constraint_kind", ["nchoosek", "linear"])
+def test_ask_constraint_validation_policy(constraint_kind, monkeypatch):
+    features = ["x1", "x2"]
+    constraint = (
+        NChooseKConstraint(
+            features=features, min_count=2, max_count=2, none_also_valid=False
+        )
+        if constraint_kind == "nchoosek"
+        else LinearEqualityConstraint(features=features, coefficients=[1, 1], rhs=2)
+    )
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key=key, bounds=(0.1, 1), allow_zero=True)
+            for key in features
+        ],
+        constraints=[constraint],
+    )
+    strategy = strategies.map(data_models.RandomStrategy(domain=domain))
+    invalid = pd.DataFrame({"x1": [1.0], "x2": [0.0]})
+    monkeypatch.setattr(strategy, "_ask", lambda **kwargs: invalid)
+
+    with pytest.raises(ConstraintNotFulfilledError):
+        strategy.ask(1)
+    with pytest.warns(UserWarning, match="Not all constraints are fulfilled"):
+        candidates = strategy.ask(1, raise_validation_error=False)
+    assert_frame_equal(candidates, invalid)
 
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
