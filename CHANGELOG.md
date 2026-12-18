@@ -7,6 +7,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 ## [Unreleased]
 
 ### Fixed
+- `cross_validate(group_split_column=...)` now uses `GroupKFold` instead of `GroupShuffleSplit`, so every group is held out exactly once and groups can no longer be left out of the evaluation entirely. `folds=-1` performs leave-one-group-out cross-validation, one fold per group (#894).
 - Optimization dependencies temporarily require PyTorch below 2.16 until a compatible `linear_operator` release is available.
 - `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).
 - `NChooseKConstraint` rejects negative `min_count` and `max_count` instead of silently accepting a constraint that no point can satisfy.
