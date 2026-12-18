@@ -11,6 +11,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ### Fixed
 - `FractionalFactorialStrategy` combines every run of the continuous design with every categorical and discrete combination, instead of repeating some runs and omitting others.
+- `cross_validate(group_split_column=...)` now uses `GroupKFold` instead of `GroupShuffleSplit`, so every group is held out exactly once and groups can no longer be left out of the evaluation entirely. `folds=-1` performs leave-one-group-out cross-validation, one fold per group (#894).
 - `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).
 - `NChooseKConstraint` rejects negative `min_count` and `max_count` instead of silently accepting a constraint that no point can satisfy.
 - `NChooseKConstraint` validation explains the supported continuous input bounds and when to set `allow_zero=True`.
