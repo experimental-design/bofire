@@ -355,6 +355,49 @@ def test_doe_mixture_public_ask(n_experiments):
     assert domain.model_dump() == before
 
 
+@pytest.mark.parametrize(
+    "optimizer",
+    [
+        "scipy",
+        pytest.param(
+            "pounce",
+            marks=pytest.mark.skipif(
+                not POUNCE_AVAILABLE, reason="pounce not installed"
+            ),
+        ),
+    ],
+)
+def test_doe_all_zero_only_public_ask(optimizer):
+    from bofire.data_models.strategies.api import DoEStrategy as DoEDataModel
+    from bofire.data_models.strategies.doe import DOptimalityCriterion as Criterion
+    from bofire.strategies.doe_strategy import DoEStrategy
+
+    keys = ["a", "b"]
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key=key, bounds=(1, 2), allow_zero=True) for key in keys
+        ],
+        outputs=[ContinuousOutput(key="y")],
+        constraints=[
+            NChooseKConstraint(
+                features=keys, min_count=1, max_count=1, none_also_valid=True
+            ),
+            LinearEqualityConstraint(features=keys, coefficients=[1, 1], rhs=0),
+        ],
+    )
+    strategy = DoEStrategy(
+        data_model=DoEDataModel(
+            domain=domain,
+            criterion=Criterion(formula="linear"),
+            optimizer=optimizer,
+            seed=0,
+        )
+    )
+    candidates = strategy.ask(1)
+    np.testing.assert_allclose(candidates[keys], 0, atol=1e-5)
+    domain.validate_candidates(candidates, only_inputs=True)
+
+
 def get_formula_from_string_recursion_limit():
     # save recursion limit
     recursion_limit = sys.getrecursionlimit()
@@ -1632,8 +1675,8 @@ def test_nchoosek_bounds_none_also_valid():
         pattern = tuple(1 if b != (0.0, 0.0) else 0 for b in exp_bounds)
         observed_patterns.add(pattern)
 
-    # none_also_valid=False: all-zero pattern should NOT appear
     expected_patterns = {
+        (0, 0, 0),
         (1, 1, 0),
         (1, 0, 1),
         (0, 1, 1),
@@ -1647,8 +1690,6 @@ def test_nchoosek_bounds_none_also_valid():
     )
 
     # --- Case 2: none_also_valid=True with min_count=0 ---
-    # When min_count=0, the all-zero pattern is NOT added in bounds
-    # (it is handled at validation level by is_fulfilled / domain.py).
     d_with_none = Domain.from_lists(
         inputs=[
             ContinuousInput(key=f"x{i}", bounds=(1.0, 2.0), allow_zero=True)
@@ -1672,16 +1713,12 @@ def test_nchoosek_bounds_none_also_valid():
         pattern = tuple(1 if b != (0.0, 0.0) else 0 for b in exp_bounds)
         observed_patterns.add(pattern)
 
-    # Same patterns as Case 1: all-zero is NOT added in bounds when min_count=0
     assert observed_patterns == expected_patterns, (
         f"Expected patterns {sorted(expected_patterns)}, "
         f"got {sorted(observed_patterns)}"
     )
 
     # --- Case 3: none_also_valid=True with min_count > 0 ---
-    # none_also_valid does NOT affect bounds generation (only is_fulfilled
-    # and domain.py enumeration).  With min_count=2, max_count=2, we only
-    # get the C(3,1) = 3 patterns with exactly 2 active features.
     d_min_gt_zero = Domain.from_lists(
         inputs=[
             ContinuousInput(key=f"x{i}", bounds=(1.0, 2.0), allow_zero=True)
@@ -1706,6 +1743,7 @@ def test_nchoosek_bounds_none_also_valid():
         observed_patterns.add(pattern)
 
     expected_patterns_min_gt_zero = {
+        (0, 0, 0),
         (1, 1, 0),
         (1, 0, 1),
         (0, 1, 1),
