@@ -4,7 +4,7 @@ from typing import Any, Callable, Dict, Generator, List, Optional, Tuple, Union
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import GroupShuffleSplit, KFold, StratifiedKFold
+from sklearn.model_selection import GroupKFold, KFold, StratifiedKFold
 
 from bofire.data_models.domain.api import Domain
 from bofire.data_models.domain.features import Inputs, Outputs
@@ -125,14 +125,17 @@ class TrainableSurrogate(ABC):
             aggregate (bool, optional): If true, duplicate experiments are aggregated before the CV split. Defaults to False. When group_split_column is provided, aggregation is disabled.
             aggregate_prec (int, optional): The precision for rounding up when aggregating. Defaults to 3.
             random_state (int, optional): Controls the randomness of the indices in the train and test sets of each fold.
-                Defaults to None.
+                Has no effect on group splits, which are deterministic. Defaults to None.
             stratified_feature (str, optional): The feature name to preserve the percentage of samples for each class in
                 the stratified folds. Defaults to None.
             group_split_column (str, optional): The column name of the group id.
                 This parameter is used to ensure that the splits are made such that the same group is not present in both
                 training and testing sets. This is useful in scenarios where data points are related or dependent on each
-                other, and splitting them into different sets would violate the assumption of independence. The number of
-                unique groups must be greater than or equal to the number of folds. Defaults to None.
+                other, and splitting them into different sets would violate the assumption of independence. Groups are
+                assigned to folds with `GroupKFold`, so every group is held out exactly once and the reported score is an
+                average over all groups. `folds=-1` performs leave-one-group-out cross-validation, i.e. one fold per
+                group. The number of unique groups must be greater than or equal to the number of folds. Defaults to
+                None.
             hooks (Dict[str, Callable[[Model, pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame], Any]], optional):
                 Dictionary of callable hooks that are called within the CV loop. The callable retrieves the current trained
                 modeld and the current CV folds in the following order: X_train, y_train, X_test, y_test. Defaults to {}.
@@ -203,6 +206,16 @@ class TrainableSurrogate(ABC):
         experiments = self._preprocess_experiments(experiments)
         n = len(experiments)
         folds = self._check_valid_nfolds(folds, n)
+        if group_split_column is not None:
+            # ``folds=-1`` (converted to ``n`` above) means leave-one-group-out.
+            # Cap the number of folds at the number of distinct groups left
+            # after preprocessing.
+            ngroups = experiments[group_split_column].nunique()
+            if ngroups < 2:
+                raise ValueError(
+                    "At least two unique groups are required for group splitting."
+                )
+            folds = min(folds, ngroups)
         # preprocess hooks
         if hooks is None:
             hooks = {}
@@ -340,7 +353,7 @@ class TrainableSurrogate(ABC):
         group_split_column: Optional[str] = None,
         random_state: Optional[int] = None,
     ) -> Tuple[
-        Union[KFold, StratifiedKFold, GroupShuffleSplit],
+        Union[KFold, StratifiedKFold, GroupKFold],
         Generator[Tuple[np.ndarray, np.ndarray], None, None],
     ]:
         """
@@ -351,15 +364,16 @@ class TrainableSurrogate(ABC):
             folds (int): The number of folds.
             random_state (Optional[int]): The random state for reproducibility.
             stratified_feature (Optional[str]): The feature to stratify by.
-            group_split_column (Optional[str]): The column for group splitting.
+            group_split_column (Optional[str]): The column for group splitting. If provided,
+                `GroupKFold` is used so that every group is held out exactly once.
 
         Returns:
             Tuple: The cross-validation split object and the split function.
         """
         if stratified_feature is None:
             if group_split_column is not None:
-                # GROUP SPLIT FUNCTIONALITY
-                cv = GroupShuffleSplit(n_splits=folds, random_state=random_state)
+                # GROUP SPLIT FUNCTIONALITY: each group is held out once
+                cv = GroupKFold(n_splits=folds)
                 cv_func = cv.split(experiments, groups=experiments[group_split_column])
             else:
                 cv = KFold(n_splits=folds, shuffle=True, random_state=random_state)
