@@ -45,14 +45,14 @@ class TestLinearProjection:
         # b) using the low-level matrix method
         X = np.zeros((1, 3))
         X_corrected = linear_projection.solve_numeric(X)
-        assert (
+        assert np.isclose(
             X_corrected[
                 0,
                 domain.inputs.get_feature_indices(
                     linear_projection.input_preprocessing_specs, ["A-feature"]
                 )[0],
-            ]
-            == 1.0
+            ],
+            1.0,
         )
 
     def test_scaling(self):
