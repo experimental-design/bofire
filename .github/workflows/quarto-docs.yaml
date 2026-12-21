@@ -22,16 +22,17 @@ jobs:
       - name: Check out repo
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: '3.12'
+          enable-cache: true
+          activate-environment: true
 
       - name: Install dependencies
         run: |
-          # Temporary until a linear_operator release supports PyTorch 2.16.
-          pip install "torch<2.16" --index-url https://download.pytorch.org/whl/cpu
-          pip install ".[optimization,cheminfo]" jupyter jupyter-cache nbformat nbclient quartodoc seaborn
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install ".[optimization,cheminfo]" jupyter jupyter-cache nbformat nbclient quartodoc seaborn
 
       - name: Set up Quarto
         uses: quarto-dev/quarto-actions/setup@v2
