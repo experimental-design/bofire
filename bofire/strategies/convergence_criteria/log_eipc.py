@@ -101,8 +101,8 @@ class LogExpectedImprovementPerCost(AnalyticAcquisitionFunction):
         posterior = self.model.posterior(
             X.squeeze(-2), posterior_transform=self.posterior_transform
         )
-        mean = posterior.mean.squeeze(-1)  # ty: ignore[unresolved-attribute]
-        var = posterior.variance  # ty: ignore[unresolved-attribute]
+        mean = posterior.mean.squeeze(-1)  # ty: ignore[missing-attribute]
+        var = posterior.variance  # ty: ignore[missing-attribute]
         sigma = var.squeeze(-1).clamp_min(1e-12).sqrt()
         u = (mean - self.best_f.expand_as(mean)) / sigma
         if not self.maximize:

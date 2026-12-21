@@ -861,7 +861,7 @@ class Outputs(_BaseFeatures[AnyOutput]):
             features=sorted(
                 filter_by_attribute(
                     self.get([ContinuousOutput, CategoricalOutput]).features,
-                    lambda of: of.objective,
+                    lambda of: of.objective,  # ty: ignore[missing-attribute]
                     includes,
                     excludes,
                     exact,

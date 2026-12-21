@@ -176,7 +176,7 @@ class CategoricalInput(Input):
         if self.context:
             desc_parts.append(self.context)
         field_type: type = (
-            str if len(allowed) > LLM_ENUM_SCHEMA_THRESHOLD else Literal[tuple(allowed)]  # ty: ignore[invalid-assignment]
+            str if len(allowed) > LLM_ENUM_SCHEMA_THRESHOLD else Literal[tuple(allowed)]
         )
         return (
             field_type,
@@ -220,11 +220,7 @@ class CategoricalInput(Input):
             val = self.get_allowed_categories()[0]
             if transform_type is None:
                 return [val]
-            return (
-                transform_type.encode(self, pd.Series([val]))  # ty: ignore[unresolved-attribute]
-                .values[0]
-                .tolist()
-            )
+            return transform_type.encode(self, pd.Series([val])).values[0].tolist()
         return None
 
     def get_allowed_categories(self) -> list[str]:
@@ -389,7 +385,7 @@ class CategoricalInput(Input):
             raise ValueError(
                 f"An encoding must be provided to get bounds for categorical {self.key}.",
             )
-        return transform_type.get_bounds(self, values)  # ty: ignore[unresolved-attribute]
+        return transform_type.get_bounds(self, values)
 
     def __str__(self) -> str:
         """Returns the number of categories as str
@@ -455,7 +451,7 @@ class CategoricalOutput(Output):
                 index=values.index,
                 name=values.name,
             )
-        return self.objective(values, values_adapt)  # ty: ignore[invalid-return-type]
+        return self.objective(values, values_adapt)  # ty: ignore[invalid-explicit-return]
 
     def validate_experimental(self, values: pd.Series) -> pd.Series:
         values = values.map(str)

@@ -1061,7 +1061,7 @@ class GeneticAlgorithmOptimizer(AcquisitionOptimizer):
             callback=None if callback is None else _pymoo_progress_callback(callback),
         )
 
-        return x_opt, f_opt  # ty: ignore[invalid-return-type]
+        return x_opt, f_opt  # ty: ignore[invalid-explicit-return]
 
 
 OPTIMIZER_MAP: Dict[Type[AcquisitionOptimizerDataModel], Type[AcquisitionOptimizer]] = {

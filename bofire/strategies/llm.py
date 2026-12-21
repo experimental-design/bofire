@@ -115,6 +115,8 @@ class LLMStrategy(Strategy):
     constraint violations, and pydantic-ai retries automatically.
     """
 
+    _data_model: data_models.LLMStrategy
+
     def __init__(self, data_model: data_models.LLMStrategy, **kwargs):
         super().__init__(data_model=data_model, **kwargs)
         self._llm_provider = data_model.llm

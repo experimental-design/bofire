@@ -349,7 +349,7 @@ class ProbabilisticRegretBoundEvaluator(ConvergenceEvaluator):
             return x_incumbent
 
         with torch.no_grad():
-            post_mean = model.posterior(X_all).mean  # ty: ignore[unresolved-attribute]
+            post_mean = model.posterior(X_all).mean  # ty: ignore[missing-attribute]
             means = sign * post_mean.squeeze(-1)  # [n], g-space
 
         sorted_pos = means.argsort().tolist()
