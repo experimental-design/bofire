@@ -89,7 +89,7 @@ class Benchmark:
 
     @property
     def domain(self) -> Domain:
-        return self._domain  # ty: ignore[unresolved-attribute]
+        return self._domain  # ty: ignore[missing-attribute]
 
 
 class GenericBenchmark(Benchmark):
@@ -298,11 +298,13 @@ class SyntheticBoTorch(Benchmark):
     Currently supports only continuous single-objective functions.
     """
 
+    test_function: SyntheticTestFunction
+
     def __init__(self, test_function: SyntheticTestFunction, **kwargs):
         super().__init__(**kwargs)
-        assert isinstance(
-            test_function, SyntheticTestFunction
-        ), "Invalid test function."
+        assert isinstance(test_function, SyntheticTestFunction), (
+            "Invalid test function."
+        )
         # TODO: implement for multi-objective and constrained functions
         if test_function.num_objectives > 1:
             raise NotImplementedError(

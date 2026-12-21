@@ -774,9 +774,9 @@ def _build_variant(
         pin_j_to_zero = True
     elif kind is ActionKind.ACTIVE:
         # Caller guarantees j_idx ∈ frac_set ∩ semicontinuous_specs.
-        assert (
-            semicontinuous_specs is not None and j_idx in semicontinuous_specs
-        ), "ACTIVE action requires j_idx ∈ semicontinuous_specs"
+        assert semicontinuous_specs is not None and j_idx in semicontinuous_specs, (
+            "ACTIVE action requires j_idx ∈ semicontinuous_specs"
+        )
         target_lb_j, target_ub_j = semicontinuous_specs[j_idx]
         pin_j_to_zero = False
     else:  # ActionKind.ACTIVATE

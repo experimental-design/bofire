@@ -29,13 +29,15 @@ jobs:
       - name: Check out repo
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          activate-environment: true
 
       - name: Install Dependencies
-        run: pip install "." pytest
+        run: uv pip install "." pytest
 
       - name: Run data model tests
         run: pytest -vv --durations=20 -o faulthandler_timeout=900 tests/bofire/data_models
@@ -49,18 +51,19 @@ jobs:
       - name: Check out repo
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          activate-environment: true
 
       - name: Install Dependencies
         run: |
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install ".[optimization, tests]"
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install ".[optimization,tests]"
 
       - name: Run tests
-        shell: bash -l {0}
         run: >-
           pytest -vv --durations=20 -o faulthandler_timeout=900
           tests/bofire/strategies -ra --cov=bofire --cov-report term-missing tests
@@ -70,6 +73,35 @@ jobs:
     strategy:
       matrix:
         python-version: [ '3.11', '3.14' ]
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          activate-environment: true
+
+      - name: Install Dependencies
+        run: |
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install ".[optimization,tests,cheminfo,entmoot,llm]"
+
+      - name: Run tests
+        run: pytest -vv --durations=20 -o faulthandler_timeout=900 -ra --cov=bofire --cov-report term-missing tests
+
+      - name: Run pip freeze
+        run: uv pip freeze
+
+  # cyipopt (optimizer="ipopt") cannot be installed via pip, so the tests that need it
+  # (skipped in the jobs above) run in a conda environment.
+  testing_cyipopt:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: [ '3.12' ]
     steps:
       - name: Check out repo
         uses: actions/checkout@v4
@@ -86,15 +118,11 @@ jobs:
         run: |
           conda install -c conda-forge cyipopt
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install ".[optimization,tests,cheminfo,entmoot,llm]"
+          pip install ".[optimization,tests]"
 
-      - name: Run tests
+      - name: Run DoE tests
         shell: bash -l {0}
-        run: pytest -vv --durations=20 -o faulthandler_timeout=900 -ra --cov=bofire --cov-report term-missing tests
-
-      - name: Run pip freeze
-        shell: bash -l {0}
-        run: pip freeze
+        run: pytest -vv --durations=20 -o faulthandler_timeout=900 -ra tests/bofire/strategies/test_doe.py tests/bofire/strategies/doe
 
   testing_against_latest_botorch:
     runs-on: ubuntu-latest
@@ -105,25 +133,22 @@ jobs:
       - name: Check out repo
         uses: actions/checkout@v4
 
-      - uses: conda-incubator/setup-miniconda@v3
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
         with:
-          miniconda-version: "latest"
-          activate-environment: test
           python-version: ${{ matrix.python-version }}
+          activate-environment: true
 
       - name: Install Dependencies
-        shell: bash -l {0}
         run: |
-          conda install -c conda-forge cyipopt
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install --upgrade git+https://github.com/cornellius-gp/linear_operator.git
-          pip install --upgrade git+https://github.com/cornellius-gp/gpytorch.git
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install git+https://github.com/cornellius-gp/linear_operator.git
+          uv pip install git+https://github.com/cornellius-gp/gpytorch.git
           export ALLOW_LATEST_GPYTORCH_LINOP=true
-          pip install --upgrade git+https://github.com/pytorch/botorch.git
-          pip install ".[optimization,tests,cheminfo,entmoot,llm]"
+          uv pip install git+https://github.com/pytorch/botorch.git
+          uv pip install ".[optimization,tests,cheminfo,entmoot,llm]"
 
       - name: Run tests
-        shell: bash -l {0}
         env:
           BOFIRE_PYTEST_ARGS: ${{ github.event_name == 'workflow_dispatch' && inputs.pytest_args || '' }}
         run: |
@@ -146,5 +171,4 @@ jobs:
           PY
 
       - name: Run pip freeze
-        shell: bash -l {0}
-        run: pip freeze
+        run: uv pip freeze

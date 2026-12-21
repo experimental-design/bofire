@@ -53,7 +53,7 @@ class LogEipcCriterion(ConvergenceCriterion):
     )
     n_samples: PositiveInt = Field(
         default=2000,
-        description="Random domain samples used to approximate the maximum " "LogEIPC.",
+        description="Random domain samples used to approximate the maximum LogEIPC.",
     )
     search_method: Literal["sample", "optimize"] = Field(
         default="sample",

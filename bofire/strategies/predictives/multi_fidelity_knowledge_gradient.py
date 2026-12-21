@@ -61,7 +61,7 @@ def _map_cost_model_to_botorch(
     )
     target_fidelities = {
         (idx := features2idx[key][0]): _target_fidelity(
-            cost_data_model.inputs.get_by_key(key),  # type: ignore
+            cost_data_model.inputs.get_by_key(key),
             fidelity_weights[idx],
         )
         for key in cost_data_model.coefficients
@@ -227,7 +227,7 @@ def get_acquisition_function_qMFHVKG(
     seed_sequence = np.random.SeedSequence(seed)
     seeds = seed_sequence.generate_state(2)
     inner_sampler = get_sampler(
-        posterior=model.posterior(X_observed[:1]),  # type: ignore
+        posterior=model.posterior(X_observed[:1]),
         sample_shape=torch.Size([mc_samples]),
         seed=int(seeds[0]),
     )
@@ -237,7 +237,7 @@ def get_acquisition_function_qMFHVKG(
     posterior = model.posterior(X_observed[:1])
     if isinstance(posterior, PosteriorList):
         sampler = get_sampler(
-            posterior=posterior,  # type: ignore
+            posterior=posterior,
             sample_shape=torch.Size([num_fantasies]),
             seed=int(seeds[1]),
         )
