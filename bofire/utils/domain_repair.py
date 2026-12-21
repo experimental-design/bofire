@@ -440,7 +440,7 @@ class LinearProjection(DomainRepair):
 
         problem = cp.Problem(objective, constraints)
 
-        problem.solve(verbose=self.verbose)
+        problem.solve(solver=cp.CLARABEL, verbose=self.verbose)
 
         x_corrected = x_var.value
         if self.scale_problem:
