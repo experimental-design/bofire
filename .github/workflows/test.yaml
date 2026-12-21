@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ['3.11', '3.12', '3.13', '3.14', '3.15']
+        python-version: ['3.11', '3.12', '3.13', '3.14']
     steps:
       - name: Check out repo
         uses: actions/checkout@v4
@@ -64,8 +64,9 @@ jobs:
   testing:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python-version: [ '3.11', '3.14', '3.15' ]
+        python-version: [ '3.11', '3.14' ]
     steps:
       - name: Check out repo
         uses: actions/checkout@v4

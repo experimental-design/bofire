@@ -6,9 +6,6 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
-### Added
-- Python 3.15 is supported and tested in CI.
-
 ### Changed
 - The `optimization` and `all` extras require `linear_operator>=0.6.2`, which supports PyTorch 2.16; the temporary `torch<2.16` cap is removed.
 
