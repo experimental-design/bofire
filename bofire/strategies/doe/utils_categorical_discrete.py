@@ -48,9 +48,9 @@ def map_discrete_to_continuous(
     for input in inputs:
         # If the input is a DiscreteInput, replace it with a ContinuousInput
         mapping_aux_to_discrete_value = []
-        assert isinstance(
-            input, DiscreteInput
-        ), f"Expected {DiscreteInput.__name__}, got {type(input)}"
+        assert isinstance(input, DiscreteInput), (
+            f"Expected {DiscreteInput.__name__}, got {type(input)}"
+        )
 
         # Create a new ContinuousInput for each value
         new_inputs_for_input = []
@@ -124,9 +124,9 @@ def map_categorical_to_continuous(
     # Iterate over the inputs of the original domain
     for input in categorical_inputs:
         # If the input is a CategoricalInput, replace it with a ContinuousInput
-        assert isinstance(
-            input, CategoricalInput
-        ), f"Expected {CategoricalInput.__name__}, got {type(input)}"
+        assert isinstance(input, CategoricalInput), (
+            f"Expected {CategoricalInput.__name__}, got {type(input)}"
+        )
         # Create a new ContinuousInput for each category
         new_auxiliary_inputs_for_input = []
         mapping_aux_to_category = {}

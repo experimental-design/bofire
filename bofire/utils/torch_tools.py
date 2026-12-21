@@ -514,12 +514,15 @@ def get_objective_callable(
         tp = x_adapt.max().item() + objective.tp
         return lambda y, X=None: torch.sigmoid(objective.steepness * (y[..., idx] - tp))
     if isinstance(objective, TargetObjective):
-        return lambda y, X=None: torch.sigmoid(
-            objective.steepness
-            * (y[..., idx] - (objective.target_value - objective.tolerance)),
-        ) * torch.sigmoid(
-            objective.steepness
-            * ((objective.target_value + objective.tolerance) - y[..., idx]),
+        return lambda y, X=None: (
+            torch.sigmoid(
+                objective.steepness
+                * (y[..., idx] - (objective.target_value - objective.tolerance)),
+            )
+            * torch.sigmoid(
+                objective.steepness
+                * ((objective.target_value + objective.tolerance) - y[..., idx]),
+            )
         )
 
     if isinstance(objective, IncreasingDesirabilityObjective):
@@ -869,7 +872,6 @@ def get_initial_conditions_generator(
     return generator
 
 
-@torch.jit.script
 def interp1d(
     x: torch.Tensor,
     y: torch.Tensor,
