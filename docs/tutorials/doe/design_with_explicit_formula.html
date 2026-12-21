@@ -767,7 +767,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>Make sure that BoFire is installed with the <code>optimization</code> extra (<code>pip install 'bofire[optimization]'</code>), which includes the solver <code>pounce</code>. To use Ipopt instead, install <code>cyipopt</code> via conda (<code>conda install -c conda-forge cyipopt</code>) and pass <code>optimizer="ipopt"</code> to the <code>DoEStrategy</code>.</p>
 <section id="imports" class="level2">
 <h2 class="anchored" data-anchor-id="imports">Imports</h2>
-<div id="b75c4d80" class="cell" data-quarto-private-1="{&quot;key&quot;:&quot;papermill&quot;,&quot;value&quot;:{&quot;duration&quot;:2.575224,&quot;end_time&quot;:&quot;2024-10-10T20:36:07.482098&quot;,&quot;exception&quot;:false,&quot;start_time&quot;:&quot;2024-10-10T20:36:04.906874&quot;,&quot;status&quot;:&quot;completed&quot;}}" data-tags="[]" data-execution_count="1">
+<div id="7646a8df" class="cell" data-quarto-private-1="{&quot;key&quot;:&quot;papermill&quot;,&quot;value&quot;:{&quot;duration&quot;:2.575224,&quot;end_time&quot;:&quot;2024-10-10T20:36:07.482098&quot;,&quot;exception&quot;:false,&quot;start_time&quot;:&quot;2024-10-10T20:36:04.906874&quot;,&quot;status&quot;:&quot;completed&quot;}}" data-tags="[]" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> bofire.strategies.api <span class="im">as</span> strategies</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> bofire.data_models.api <span class="im">import</span> Domain, Inputs</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> bofire.data_models.features.api <span class="im">import</span> ContinuousInput</span>
@@ -778,7 +778,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="setup-of-the-problem" class="level2">
 <h2 class="anchored" data-anchor-id="setup-of-the-problem">Setup of the problem</h2>
-<div id="45fb3652" class="cell" data-quarto-private-1="{&quot;key&quot;:&quot;papermill&quot;,&quot;value&quot;:{&quot;duration&quot;:0.004962,&quot;end_time&quot;:&quot;2024-10-10T20:36:07.490484&quot;,&quot;exception&quot;:false,&quot;start_time&quot;:&quot;2024-10-10T20:36:07.485522&quot;,&quot;status&quot;:&quot;completed&quot;}}" data-tags="[]" data-execution_count="2">
+<div id="7ba0ac3b" class="cell" data-quarto-private-1="{&quot;key&quot;:&quot;papermill&quot;,&quot;value&quot;:{&quot;duration&quot;:0.004962,&quot;end_time&quot;:&quot;2024-10-10T20:36:07.490484&quot;,&quot;exception&quot;:false,&quot;start_time&quot;:&quot;2024-10-10T20:36:07.485522&quot;,&quot;status&quot;:&quot;completed&quot;}}" data-tags="[]" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>input_features <span class="op">=</span> Inputs(</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    features<span class="op">=</span>[</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>        ContinuousInput(key<span class="op">=</span><span class="st">"a"</span>, bounds<span class="op">=</span>(<span class="dv">0</span>, <span class="dv">5</span>)),</span>
@@ -792,7 +792,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="definition-of-the-formula-for-which-the-optimal-points-should-be-found" class="level2">
 <h2 class="anchored" data-anchor-id="definition-of-the-formula-for-which-the-optimal-points-should-be-found">Definition of the formula for which the optimal points should be found</h2>
-<div id="432a74b4" class="cell" data-quarto-private-1="{&quot;key&quot;:&quot;papermill&quot;,&quot;value&quot;:{&quot;duration&quot;:0.006259,&quot;end_time&quot;:&quot;2024-10-10T20:36:07.500051&quot;,&quot;exception&quot;:false,&quot;start_time&quot;:&quot;2024-10-10T20:36:07.493792&quot;,&quot;status&quot;:&quot;completed&quot;}}" data-tags="[]" data-execution_count="3">
+<div id="1441f91a" class="cell" data-quarto-private-1="{&quot;key&quot;:&quot;papermill&quot;,&quot;value&quot;:{&quot;duration&quot;:0.006259,&quot;end_time&quot;:&quot;2024-10-10T20:36:07.500051&quot;,&quot;exception&quot;:false,&quot;start_time&quot;:&quot;2024-10-10T20:36:07.493792&quot;,&quot;status&quot;:&quot;completed&quot;}}" data-tags="[]" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>model_type <span class="op">=</span> <span class="st">"a + {a**2} + b + c + d + a:b + a:c + a:d + b:c + b:d + c:d"</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>model_type</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-display" data-execution_count="3">
@@ -802,7 +802,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="find-d-optimal-design" class="level2">
 <h2 class="anchored" data-anchor-id="find-d-optimal-design">Find D-optimal Design</h2>
-<div id="e1c349a1" class="cell" data-quarto-private-1="{&quot;key&quot;:&quot;papermill&quot;,&quot;value&quot;:{&quot;duration&quot;:0.573357,&quot;end_time&quot;:&quot;2024-10-10T20:36:08.076835&quot;,&quot;exception&quot;:true,&quot;start_time&quot;:&quot;2024-10-10T20:36:07.503478&quot;,&quot;status&quot;:&quot;failed&quot;}}" data-tags="[]" data-execution_count="4">
+<div id="5691d6c8" class="cell" data-quarto-private-1="{&quot;key&quot;:&quot;papermill&quot;,&quot;value&quot;:{&quot;duration&quot;:0.573357,&quot;end_time&quot;:&quot;2024-10-10T20:36:08.076835&quot;,&quot;exception&quot;:true,&quot;start_time&quot;:&quot;2024-10-10T20:36:07.503478&quot;,&quot;status&quot;:&quot;failed&quot;}}" data-tags="[]" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>data_model <span class="op">=</span> DoEStrategy(</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    domain<span class="op">=</span>domain,</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    criterion<span class="op">=</span>DOptimalityCriterion(formula<span class="op">=</span>model_type),</span>
@@ -811,12 +811,6 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>strategy <span class="op">=</span> strategies.<span class="bu">map</span>(data_model<span class="op">=</span>data_model)</span>
 <span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>design <span class="op">=</span> strategy.ask(<span class="dv">17</span>)</span>
 <span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>design</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stderr">
-<div class="ansi-escaped-output">
-<pre><span style="color:rgb(138,109,59)"> INFO</span> pounce_algorithm::conv_check::opt_error: refusing an acceptable-level termination: the error has been inside the acceptable band for the whole streak but is still moving across it, so the streak has not flattened; continuing (acceptable_progress_kappa=0 disables) <span style="font-style:italic">nlp_err</span>=6.228440245270394e-6 <span style="font-style:italic">obj</span>=-165.50134362807955 <span style="font-style:italic">acceptable_tol</span>=0.001 <span style="font-style:italic">window</span>=5 <span style="font-style:italic">kappa</span>=0.1
-</pre>
-</div>
-</div>
 <div class="cell-output cell-output-display" data-execution_count="4">
 <div>
 
@@ -834,122 +828,122 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>-9.976532e-09</td>
-<td>800.000008</td>
-<td>180.000002</td>
-<td>199.999998</td>
+<td>4.999992</td>
+<td>799.999953</td>
+<td>80.000845</td>
+<td>799.999955</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
-<td>5.000000e+00</td>
-<td>40.000000</td>
-<td>180.000002</td>
-<td>800.000008</td>
+<td>4.999991</td>
+<td>799.990767</td>
+<td>179.999003</td>
+<td>799.993149</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
-<td>5.000000e+00</td>
-<td>800.000008</td>
-<td>79.999999</td>
-<td>800.000008</td>
+<td>2.471932</td>
+<td>799.995896</td>
+<td>179.999089</td>
+<td>799.981294</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">3</th>
-<td>2.701345e+00</td>
-<td>40.000000</td>
-<td>180.000002</td>
-<td>199.999998</td>
+<td>0.000010</td>
+<td>799.993360</td>
+<td>179.999020</td>
+<td>799.998680</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">4</th>
-<td>-9.944508e-09</td>
-<td>40.000000</td>
-<td>180.000002</td>
-<td>199.999998</td>
+<td>2.516650</td>
+<td>40.000980</td>
+<td>179.999897</td>
+<td>200.001865</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">5</th>
-<td>2.502791e+00</td>
-<td>40.000000</td>
-<td>79.999999</td>
-<td>800.000008</td>
+<td>4.999992</td>
+<td>799.994705</td>
+<td>80.000837</td>
+<td>799.971860</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">6</th>
-<td>5.000000e+00</td>
-<td>800.000008</td>
-<td>180.000002</td>
-<td>199.999998</td>
+<td>0.000013</td>
+<td>40.003279</td>
+<td>80.001086</td>
+<td>799.997287</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">7</th>
-<td>-9.944508e-09</td>
-<td>40.000000</td>
-<td>180.000002</td>
-<td>199.999998</td>
+<td>0.000005</td>
+<td>799.998921</td>
+<td>179.999132</td>
+<td>200.000829</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">8</th>
-<td>-9.978051e-09</td>
-<td>800.000008</td>
-<td>79.999999</td>
-<td>800.000008</td>
+<td>0.000005</td>
+<td>40.003920</td>
+<td>80.001017</td>
+<td>200.001555</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">9</th>
-<td>-9.975418e-09</td>
-<td>40.000000</td>
-<td>79.999999</td>
-<td>199.999998</td>
+<td>4.999995</td>
+<td>799.999155</td>
+<td>179.998989</td>
+<td>200.001973</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">10</th>
-<td>2.497208e+00</td>
-<td>800.000008</td>
-<td>180.000002</td>
-<td>800.000008</td>
+<td>0.000011</td>
+<td>799.991465</td>
+<td>80.001229</td>
+<td>799.999684</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">11</th>
-<td>-9.956168e-09</td>
-<td>800.000008</td>
-<td>79.999999</td>
-<td>199.999998</td>
+<td>0.000005</td>
+<td>799.784537</td>
+<td>80.000113</td>
+<td>799.989076</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">12</th>
-<td>-9.980877e-09</td>
-<td>40.000000</td>
-<td>180.000002</td>
-<td>800.000008</td>
+<td>0.000006</td>
+<td>40.003682</td>
+<td>179.999883</td>
+<td>799.998074</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">13</th>
-<td>3.381052e+00</td>
-<td>800.000008</td>
-<td>79.999999</td>
-<td>199.999998</td>
+<td>4.999995</td>
+<td>40.000427</td>
+<td>179.999524</td>
+<td>799.999367</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">14</th>
-<td>5.000000e+00</td>
-<td>40.000000</td>
-<td>79.999999</td>
-<td>199.999998</td>
+<td>3.343691</td>
+<td>40.002976</td>
+<td>80.000789</td>
+<td>799.998043</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">15</th>
-<td>5.000000e+00</td>
-<td>800.000008</td>
-<td>180.000002</td>
-<td>199.999998</td>
+<td>4.999996</td>
+<td>40.005469</td>
+<td>80.000873</td>
+<td>200.000465</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">16</th>
-<td>5.000000e+00</td>
-<td>40.000000</td>
-<td>180.000002</td>
-<td>199.999998</td>
+<td>2.538811</td>
+<td>799.999677</td>
+<td>80.000108</td>
+<td>200.001878</td>
 </tr>
 </tbody>
 </table>
@@ -960,7 +954,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="analyze-confounding" class="level2">
 <h2 class="anchored" data-anchor-id="analyze-confounding">Analyze Confounding</h2>
-<div id="9f45a387" class="cell" data-quarto-private-1="{&quot;key&quot;:&quot;papermill&quot;,&quot;value&quot;:{&quot;duration&quot;:null,&quot;end_time&quot;:null,&quot;exception&quot;:null,&quot;start_time&quot;:null,&quot;status&quot;:&quot;pending&quot;}}" data-tags="[]" data-execution_count="5">
+<div id="14ee677a" class="cell" data-quarto-private-1="{&quot;key&quot;:&quot;papermill&quot;,&quot;value&quot;:{&quot;duration&quot;:null,&quot;end_time&quot;:null,&quot;exception&quot;:null,&quot;start_time&quot;:null,&quot;status&quot;:&quot;pending&quot;}}" data-tags="[]" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> matplotlib.pyplot <span class="im">as</span> plt</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> seaborn <span class="im">as</span> sns</span>
