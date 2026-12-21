@@ -113,9 +113,9 @@ def _bofire_feat_to_entmoot(
 
     elif isinstance(feature, DiscreteInput):
         x = feature.values
-        assert (
-            np.all(np.diff(x) == 1) and x[0] % 1 == 0
-        ), "Discrete values must be consecutive integers"
+        assert np.all(np.diff(x) == 1) and x[0] % 1 == 0, (
+            "Discrete values must be consecutive integers"
+        )
         feat_type = "binary" if np.array_equal(x, np.array([0, 1])) else "integer"
         bounds = (int(feature.lower_bound), int(feature.upper_bound))
 
@@ -333,9 +333,9 @@ class EntingStrategy(PredictiveStrategy):
             pd.DataFrame: DataFrame with a candidates.
 
         """
-        assert (
-            self._enting is not None
-        ), "Uncertainty model needs fit function call before it can predict."
+        assert self._enting is not None, (
+            "Uncertainty model needs fit function call before it can predict."
+        )
         # First, fit the model on fantasies generated for any pending candidates
         # This ensures that new points are far from pending candidates
         experiments_plus_fantasy = (

@@ -591,9 +591,7 @@ class ConstraintWrapper:
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         """Call constraint with flattened numpy array."""
-        x = pd.DataFrame(
-            x.reshape(len(x) // self.D, self.D), columns=self.names
-        )  # ty: ignore[invalid-assignment]
+        x = pd.DataFrame(x.reshape(len(x) // self.D, self.D), columns=self.names)  # ty: ignore[invalid-assignment]
         violation = self.constraint(x).to_numpy(copy=True)
         violation[np.abs(violation) < 0] = 0
         return violation
@@ -638,7 +636,7 @@ def _constraint_patterns(
                     {idx: (idx not in inactive_set) for idx in ind}
                 )
         else:
-            patterns_of_constraint.append({idx: True for idx in ind})
+            patterns_of_constraint.append(dict.fromkeys(ind, True))
     return patterns_of_constraint
 
 

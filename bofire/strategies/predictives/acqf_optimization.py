@@ -924,9 +924,7 @@ class BotorchOptimizer(AcquisitionOptimizer):
                 feat, val = pair
                 feature = domain.inputs.get_by_key(feat)
                 if isinstance(feature, (ContinuousInput, DiscreteInput)):
-                    fixed_features[features2idx[feat][0]] = (
-                        val  # ty: ignore[invalid-assignment]
-                    )
+                    fixed_features[features2idx[feat][0]] = val  # ty: ignore[invalid-assignment]
                 if isinstance(feature, CategoricalInput):
                     assert feature.categories is not None
                     fixed_features[features2idx[feat][0]] = feature.categories.index(

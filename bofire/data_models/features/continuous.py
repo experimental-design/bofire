@@ -195,9 +195,7 @@ class ContinuousInput(NumericalInput):
 
         steps = np.array(self._get_allowed_steps())
 
-        return values.apply(
-            lambda x: steps[np.argmin(np.abs(steps - x))]
-        )  # ty: ignore[invalid-return-type]
+        return values.apply(lambda x: steps[np.argmin(np.abs(steps - x))])  # ty: ignore[invalid-return-type]
 
     def is_fulfilled(self, values: pd.Series, noise: float = 10e-6) -> pd.Series:
         """Method to check if the values are within the bounds of the feature.

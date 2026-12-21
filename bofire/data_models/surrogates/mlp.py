@@ -62,8 +62,7 @@ class MLPEnsemble(TrainableBotorchSurrogate):
     )
     shuffle: bool = Field(
         default=True,
-        description="Whether the order of the experiments is shuffled in every "
-        "epoch.",
+        description="Whether the order of the experiments is shuffled in every epoch.",
     )
 
 

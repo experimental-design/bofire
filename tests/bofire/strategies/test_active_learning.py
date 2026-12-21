@@ -463,6 +463,6 @@ def test_active_learning_check_preds_have_high_uncertainties():
                 min_distance = min(min_distance, distance)
 
         # Recommendations should have some distance from existing points
-        assert (
-            min_distance > 0.001
-        ), "Recommendations should explore new regions, not repeat existing experiments"
+        assert min_distance > 0.001, (
+            "Recommendations should explore new regions, not repeat existing experiments"
+        )

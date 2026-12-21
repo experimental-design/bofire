@@ -246,24 +246,16 @@ class TrainableSurrogate(ABC):
                 ConstrainedCategoricalObjective,
             ):
                 y_test_pred[f"{key}_pred"] = y_test_pred[f"{key}_pred"].map(
-                    self.outputs.get_by_key(
-                        key
-                    ).objective.to_dict_label(),  # ty: ignore[possibly-missing-attribute]
+                    self.outputs.get_by_key(key).objective.to_dict_label(),  # ty: ignore[possibly-missing-attribute]
                 )
                 y_train_pred[f"{key}_pred"] = y_train_pred[f"{key}_pred"].map(
-                    self.outputs.get_by_key(
-                        key
-                    ).objective.to_dict_label(),  # ty: ignore[possibly-missing-attribute]
+                    self.outputs.get_by_key(key).objective.to_dict_label(),  # ty: ignore[possibly-missing-attribute]
                 )
                 y_test[key] = y_test[key].map(
-                    self.outputs.get_by_key(
-                        key
-                    ).objective.to_dict_label(),  # ty: ignore[possibly-missing-attribute]
+                    self.outputs.get_by_key(key).objective.to_dict_label(),  # ty: ignore[possibly-missing-attribute]
                 )
                 y_train[key] = y_train[key].map(
-                    self.outputs.get_by_key(
-                        key
-                    ).objective.to_dict_label(),  # ty: ignore[possibly-missing-attribute]
+                    self.outputs.get_by_key(key).objective.to_dict_label(),  # ty: ignore[possibly-missing-attribute]
                 )
 
             # now store the results

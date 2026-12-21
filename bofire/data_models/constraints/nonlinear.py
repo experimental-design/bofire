@@ -97,9 +97,7 @@ class NonlinearConstraint(IntrapointConstraint):
                         + ", ".join(
                             [
                                 str(
-                                    sympy.S(
-                                        info.data["expression"]
-                                    ).diff(  # ty: ignore[missing-argument]
+                                    sympy.S(info.data["expression"]).diff(  # ty: ignore[missing-argument]
                                         key
                                     )
                                 )
@@ -135,9 +133,7 @@ class NonlinearConstraint(IntrapointConstraint):
                                 + ", ".join(
                                     [
                                         str(
-                                            sympy.S(
-                                                info.data["expression"]
-                                            )  # ty: ignore[missing-argument]
+                                            sympy.S(info.data["expression"])  # ty: ignore[missing-argument]
                                             .diff(key1)
                                             .diff(key2)
                                         )

@@ -453,9 +453,7 @@ class Inputs(_BaseFeatures[AnyInput]):
     def get_number_of_categorical_combinations(
         self,
         include: Union[Type, List[Type]] = Input,
-        exclude: Union[
-            Type, List[Type]
-        ] = None,  # ty: ignore[invalid-parameter-default]
+        exclude: Union[Type, List[Type]] = None,  # ty: ignore[invalid-parameter-default]
         include_semicontinuous: bool = True,
     ) -> int:
         """Get the total number of unique categorical combinations.
@@ -511,9 +509,7 @@ class Inputs(_BaseFeatures[AnyInput]):
     def get_categorical_combinations(
         self,
         include: Union[Type, List[Type]] = Input,
-        exclude: Union[
-            Type, List[Type]
-        ] = None,  # ty: ignore[invalid-parameter-default]
+        exclude: Union[Type, List[Type]] = None,  # ty: ignore[invalid-parameter-default]
         include_semicontinuous: bool = True,
     ) -> list[tuple[tuple[str, float] | tuple[str, str], ...]]:
         """Get a list of tuples pairing the feature keys with a list of valid categories

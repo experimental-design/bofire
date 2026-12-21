@@ -91,9 +91,7 @@ class Constraints(BaseModel, Generic[C]):
 
     def get(
         self,
-        includes: Union[
-            Type[CIncludes], Sequence[Type[CIncludes]]
-        ] = Constraint,  # ty: ignore[invalid-parameter-default]
+        includes: Union[Type[CIncludes], Sequence[Type[CIncludes]]] = Constraint,  # ty: ignore[invalid-parameter-default]
         excludes: Optional[Union[Type[CExcludes], List[Type[CExcludes]]]] = None,
         exact: bool = False,
     ) -> "Constraints[CIncludes]":

@@ -46,16 +46,16 @@ def test_make():
 
         # are all make parameters in the data model?
         for arg_name in param_names_make:
-            assert (
-                arg_name in data_model_dump
-            ), f"Missing {arg_name} in {strat.__name__}'s data model"
+            assert arg_name in data_model_dump, (
+                f"Missing {arg_name} in {strat.__name__}'s data model"
+            )
 
         # are all data model parameters in the make function?
         data_model_field_names = [k for k in data_model_dump.keys() if k != "type"]
         for k in data_model_field_names:
-            assert (
-                k in param_names_make
-            ), f"{k} not in {type(strat).__name__}'s make parameters"
+            assert k in param_names_make, (
+                f"{k} not in {type(strat).__name__}'s make parameters"
+            )
 
         # do the non-optional annotation-parts match?
         for name, p_annotation in get_type_hints(strat.make).items():
@@ -67,9 +67,9 @@ def test_make():
 
                 dm_anno = remove_optional(dm_anno)
                 p_anno = remove_optional(p_anno)
-                assert (
-                    len(dm_anno) == len(p_anno)
-                ), f"{type(strat).__name__}. Annotations do not match for {name}: {dm_anno} !=\n {p_anno}"
+                assert len(dm_anno) == len(p_anno), (
+                    f"{type(strat).__name__}. Annotations do not match for {name}: {dm_anno} !=\n {p_anno}"
+                )
                 for da, pa in zip(dm_anno, p_anno):
                     if get_origin(da) == typing.Annotated:
                         da_ = da.__origin__
@@ -80,9 +80,9 @@ def test_make():
                         pa_ = pa.__origin__
                     else:
                         pa_ = pa
-                    assert (
-                        da_ == pa_
-                    ), f"{type(strat).__name__}. Annotations do not match for {name}: {da} !=\n {pa}"
+                    assert da_ == pa_, (
+                        f"{type(strat).__name__}. Annotations do not match for {name}: {da} !=\n {pa}"
+                    )
 
         made_strat = strat.make(**data_model_dump)
         made_dump = made_strat._data_model.model_dump()

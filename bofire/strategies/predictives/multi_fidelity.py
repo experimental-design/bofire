@@ -31,9 +31,7 @@ class MultiFidelityVarianceBasedStrategy(SoboStrategy):
 
         ft = data_model.fidelity_thresholds
         M = len(
-            self.domain.inputs.get_by_key(
-                self.task_feature_key
-            ).fidelities  # ty: ignore[unresolved-attribute]
+            self.domain.inputs.get_by_key(self.task_feature_key).fidelities  # ty: ignore[unresolved-attribute]
         )
         self.fidelity_thresholds = ft if isinstance(ft, list) else [ft] * M
 
@@ -75,9 +73,7 @@ class MultiFidelityVarianceBasedStrategy(SoboStrategy):
         x.update(fidelity_pred)
         return x
 
-    def _select_fidelity_and_get_predict(
-        self, X: pd.DataFrame
-    ) -> pd.DataFrame:  # ty: ignore[invalid-return-type]
+    def _select_fidelity_and_get_predict(self, X: pd.DataFrame) -> pd.DataFrame:  # ty: ignore[invalid-return-type]
         """Select the fidelity for a given input.
 
         Uses the variance based approach (see [Kandasamy et al. 2016,

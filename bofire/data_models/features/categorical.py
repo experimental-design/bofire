@@ -176,9 +176,7 @@ class CategoricalInput(Input):
         if self.context:
             desc_parts.append(self.context)
         field_type: type = (
-            str
-            if len(allowed) > LLM_ENUM_SCHEMA_THRESHOLD
-            else Literal[tuple(allowed)]  # ty: ignore[invalid-assignment]
+            str if len(allowed) > LLM_ENUM_SCHEMA_THRESHOLD else Literal[tuple(allowed)]  # ty: ignore[invalid-assignment]
         )
         return (
             field_type,
@@ -223,9 +221,7 @@ class CategoricalInput(Input):
             if transform_type is None:
                 return [val]
             return (
-                transform_type.encode(
-                    self, pd.Series([val])
-                )  # ty: ignore[unresolved-attribute]
+                transform_type.encode(self, pd.Series([val]))  # ty: ignore[unresolved-attribute]
                 .values[0]
                 .tolist()
             )
@@ -393,9 +389,7 @@ class CategoricalInput(Input):
             raise ValueError(
                 f"An encoding must be provided to get bounds for categorical {self.key}.",
             )
-        return transform_type.get_bounds(
-            self, values
-        )  # ty: ignore[unresolved-attribute]
+        return transform_type.get_bounds(self, values)  # ty: ignore[unresolved-attribute]
 
     def __str__(self) -> str:
         """Returns the number of categories as str
