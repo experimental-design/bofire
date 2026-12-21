@@ -29,7 +29,6 @@ classifiers = [
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.11.0, <3.15"
 dependencies = [
-    "numpy<2.5.0", # we pin due to some incompatibility with shap under uv dependency resolution
     "pandas>=3.0.0",
     "pydantic>=2.5",
     "scipy>=1.7",
@@ -42,7 +41,6 @@ optimization = [
     "botorch[fully_bayesian]>=0.18.1",
     "linear_operator>=0.6.2", # first release compatible with PyTorch 2.16
     "pounce-solver>=0.16,<1",
-    "numpy<2.5.0", # we pin due to some incompatibility with shap under uv dependency resolution
     "multiprocess",
     "plotly",
     "formulaic>=1.1.1",
@@ -65,7 +63,6 @@ all = [
     "botorch[fully_bayesian]>=0.18.1",
     "linear_operator>=0.6.2", # first release compatible with PyTorch 2.16
     "pounce-solver>=0.16,<1",
-    "numpy<2.5.0", # we pin due to some incompatibility with shap under uv dependency resolution
     "multiprocess",
     "plotly",
     "formulaic>=1.1.1",
