@@ -74,7 +74,7 @@ class ThresholdCondition(Condition):
         def evaluate(x: ArrayLike):
             return threshold_operators[self.operator](x, self.threshold)
 
-        return values.apply(evaluate)  # ty: ignore[invalid-return-type]
+        return values.apply(evaluate)  # ty: ignore[invalid-explicit-return]
 
     def validate_feature(self, feature: "AnyInput") -> None:
         if isinstance(feature, CategoricalInput):

@@ -255,7 +255,7 @@ class LinearProjection(DomainRepair):
                 x = x.reshape((-1, self.d))
 
                 lb, ub = self.lb.copy(), self.ub.copy()
-                n = x.shape[0]  # ty: ignore[index-out-of-bounds]
+                n = x.shape[0]
                 lb, ub = (
                     np.repeat(lb, n, axis=0),
                     np.repeat(ub, n, axis=0),

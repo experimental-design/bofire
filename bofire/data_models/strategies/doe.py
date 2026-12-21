@@ -80,7 +80,7 @@ class DoEOptimalityCriterion(OptimalityCriterion):
         if formula not in PREDEFINED_MODEL_TYPES.__args__:
             # check that it is a valid formula
             try:
-                Formula(formula)
+                Formula(formula)  # ty: ignore[abstract-class-instantiation]
             except FormulaSyntaxError:
                 raise ValueError(f"Invalid formula: {formula}")
         return formula

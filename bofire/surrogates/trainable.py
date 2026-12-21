@@ -70,7 +70,7 @@ class TrainableSurrogate(ABC):
                 output_feature_keys=self.outputs.get_keys(),
             )
         if self._output_filtering == OutputFilteringEnum.ANY:
-            return self.outputs.preprocess_experiments_any_valid_outputs(  # ty: ignore[unresolved-attribute]
+            return self.outputs.preprocess_experiments_any_valid_outputs(  # ty: ignore[missing-attribute]
                 experiments=experiments,
                 output_feature_keys=self.outputs.get_keys(),
             )
@@ -246,24 +246,16 @@ class TrainableSurrogate(ABC):
                 ConstrainedCategoricalObjective,
             ):
                 y_test_pred[f"{key}_pred"] = y_test_pred[f"{key}_pred"].map(
-                    self.outputs.get_by_key(
-                        key
-                    ).objective.to_dict_label(),  # ty: ignore[possibly-missing-attribute]
+                    self.outputs.get_by_key(key).objective.to_dict_label(),
                 )
                 y_train_pred[f"{key}_pred"] = y_train_pred[f"{key}_pred"].map(
-                    self.outputs.get_by_key(
-                        key
-                    ).objective.to_dict_label(),  # ty: ignore[possibly-missing-attribute]
+                    self.outputs.get_by_key(key).objective.to_dict_label(),
                 )
                 y_test[key] = y_test[key].map(
-                    self.outputs.get_by_key(
-                        key
-                    ).objective.to_dict_label(),  # ty: ignore[possibly-missing-attribute]
+                    self.outputs.get_by_key(key).objective.to_dict_label(),
                 )
                 y_train[key] = y_train[key].map(
-                    self.outputs.get_by_key(
-                        key
-                    ).objective.to_dict_label(),  # ty: ignore[possibly-missing-attribute]
+                    self.outputs.get_by_key(key).objective.to_dict_label(),
                 )
 
             # now store the results

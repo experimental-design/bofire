@@ -239,8 +239,8 @@ class RandomStrategy(Strategy):
             unit_scaled=False,
         )
         cleaned_eqs = []
-        fixed_features: dict[str, float] = {  # ty: ignore[invalid-assignment]
-            feat.key: feat.fixed_value()[0]  # ty: ignore[not-subscriptable]
+        fixed_features: dict[str, float] = {
+            feat.key: feat.fixed_value()[0]
             for feat in domain.inputs.get(ContinuousInput)
             if feat.is_fixed()
         }

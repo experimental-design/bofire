@@ -106,7 +106,7 @@ class FractionalFactorialStrategy(Strategy):
             n_blocks = (
                 len(block_feature.get_allowed_categories())
                 if isinstance(block_feature, CategoricalInput)
-                else len(block_feature.values)  # ty: ignore[possibly-missing-attribute]
+                else len(block_feature.values)
             )
             if n_blocks < 2:
                 raise ValueError(

@@ -701,6 +701,6 @@ def test_sobo_semicontinuous_through_pruning():
 
     for key in domain.inputs.get_keys():
         v = float(candidates[key].iloc[0])
-        assert v == pytest.approx(0.0, abs=1e-3) or (
-            lb - 1e-3 <= v <= ub + 1e-3
-        ), f"{key}={v} fell into the semi-continuity gap (0, {lb})"
+        assert v == pytest.approx(0.0, abs=1e-3) or (lb - 1e-3 <= v <= ub + 1e-3), (
+            f"{key}={v} fell into the semi-continuity gap (0, {lb})"
+        )
