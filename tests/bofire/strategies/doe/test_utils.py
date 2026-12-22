@@ -1517,3 +1517,27 @@ def test_starting_designs_follow_seed():
     np.testing.assert_array_equal(x0_first, x0)
     assert bounds_first == bounds
     assert second[1] != bounds
+
+
+def test_starting_designs_fall_back_on_any_sampler_error(monkeypatch):
+    """Any error of the random sampler, not only a ValueError, falls back to
+    uniform points within each experiment's bounds."""
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("sampler broke")
+
+    monkeypatch.setattr(doe_utils.RandomStrategy, "ask", fail)
+    keys = ["a", "b", "c"]
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
+        outputs=[ContinuousOutput(key="y")],
+        constraints=[
+            NChooseKConstraint(
+                features=keys, min_count=1, max_count=1, none_also_valid=False
+            )
+        ],
+    )
+    with pytest.warns(UserWarning, match="sampler broke"):
+        [(x0, bounds)] = sample_starting_designs(domain, 6, seed=0)
+    lower, upper = np.array(bounds).T
+    assert ((lower <= x0) & (x0 <= upper)).all()

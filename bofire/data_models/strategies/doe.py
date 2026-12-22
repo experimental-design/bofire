@@ -238,10 +238,13 @@ class DoEStrategy(Strategy):
     n_restarts: PositiveInt = Field(
         default=1,
         description=(
-            "Number of solves from independent random starting designs. The best "
-            "design among those that satisfy the domain's constraints is "
-            "returned. More restarts make it less likely to end in a poor local "
-            "optimum, and each one adds a full solve to the runtime of `ask`."
+            "Number of solves from independent random starting designs. The design "
+            "with the best criterion among those that satisfy the domain's "
+            "constraints is returned; if none does, the best one overall, with a "
+            "warning. With discrete or categorical inputs, the designs are compared "
+            "before their values are rounded to allowed ones. More restarts make it "
+            "less likely to end in a poor local optimum, and each one adds a full "
+            "solve to the runtime of `ask`."
         ),
     )
     scip_params: Optional[Dict] = Field(

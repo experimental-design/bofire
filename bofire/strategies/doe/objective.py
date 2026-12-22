@@ -138,6 +138,7 @@ class IOptimality(ModelBasedObjective):
         n_space_filling_points: Optional[int] = None,
         optimizer: str = DEFAULT_DOE_OPTIMIZER,
         optimizer_options: Optional[dict] = None,
+        seed: Optional[int] = None,
     ) -> None:
         """
         Args:
@@ -151,6 +152,8 @@ class IOptimality(ModelBasedObjective):
                 "pounce" (default), "ipopt" or "scipy".
             optimizer_options (dict, optional): Options for that solver.
                 If None is provided, the default options are used.
+            seed: Random seed for the starting point of the space-filling points.
+                Defaults to None (not reproducible).
         """
 
         if transform_range is not None:
@@ -175,7 +178,9 @@ class IOptimality(ModelBasedObjective):
             if n_space_filling_points is None:
                 n_space_filling_points = n_experiments * 10
 
-            [(x0, bounds)] = sample_starting_designs(domain, n_space_filling_points)
+            [(x0, bounds)] = sample_starting_designs(
+                domain, n_space_filling_points, seed=seed
+            )
             objective_function = SpaceFilling(
                 domain=domain,
                 n_experiments=n_space_filling_points,
@@ -348,6 +353,7 @@ def get_objective_function(
     n_experiments: int,
     inputs_for_formula: Optional[Inputs] = None,
     optimizer: str = DEFAULT_DOE_OPTIMIZER,
+    seed: Optional[int] = None,
 ) -> Objective:
     if isinstance(criterion, DoEOptimalityCriterion):
         _inputs_for_formula = (
@@ -421,6 +427,7 @@ def get_objective_function(
                 n_space_filling_points=criterion.n_space_filling_points,
                 optimizer=optimizer,
                 optimizer_options=criterion.optimizer_options,
+                seed=seed,
             )
     if isinstance(criterion, SpaceFillingCriterion):
         return SpaceFilling(

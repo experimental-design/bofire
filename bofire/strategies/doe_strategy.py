@@ -111,6 +111,7 @@ class DoEStrategy(Strategy):
             n_experiments=_total_count,
             inputs_for_formula=self.domain.inputs,
             optimizer=self._data_model.optimizer,
+            seed=self.seed,
         )
         assert objective_function is not None, "Criterion type is not supported!"
 
@@ -221,6 +222,7 @@ class DoEStrategy(Strategy):
             n_experiments=n_candidates,
             inputs_for_formula=self.domain.inputs,
             optimizer=self._data_model.optimizer,
+            seed=self.seed,
         )
 
         # Step 4 & 5: Combined tensor_to_model_matrix + rank calculation

@@ -2,6 +2,7 @@ import importlib
 import importlib.util
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 from formulaic import Formula
@@ -591,9 +592,13 @@ def test_IOptimality_instantiation():
         domain=domain,
         formula=formula,
         n_experiments=2,
+        seed=0,
     )
 
     assert np.allclose(domain.constraints(i_optimality.Y), 0.0)
+    # the space-filling points follow the seed
+    again = IOptimality(domain=domain, formula=formula, n_experiments=2, seed=0)
+    pd.testing.assert_frame_equal(i_optimality.Y, again.Y)
 
 
 def test_tensor_to_model_matrix():

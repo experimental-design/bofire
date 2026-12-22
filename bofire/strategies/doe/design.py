@@ -60,10 +60,14 @@ def find_local_max(
         A pd.DataFrame object containing the best found input for the experiments. In general, this is only a
         local optimum.
 
+    Raises:
+        ValueError: If `n_restarts` is smaller than 1.
     """
     #
     # Checks and preparation steps
     #
+    if n_restarts < 1:
+        raise ValueError(f"n_restarts must be at least 1, got {n_restarts}.")
     n_experiments = objective_function.n_experiments
     if partially_fixed_experiments is not None:
         # check if partially fixed experiments are valid
@@ -153,9 +157,10 @@ def find_local_max(
             columns=domain.inputs.get_keys(),
             index=[f"exp{i}" for i in range(n_experiments)],
         )
-        designs.append(
-            (not _is_feasible(domain, design), objective_function.evaluate(x), design)
-        )
+        value = objective_function.evaluate(x)
+        # a diverged solve must not win the comparison through a NaN value
+        value = value if np.isfinite(value) else np.inf
+        designs.append((not _is_feasible(domain, design), value, design))
 
     infeasible, _, design = min(designs, key=lambda d: (d[0], d[1]))
     if infeasible:

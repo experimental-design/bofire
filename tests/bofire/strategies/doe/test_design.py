@@ -14,6 +14,7 @@ from bofire.data_models.constraints.api import (
 from bofire.data_models.domain.api import Domain
 from bofire.data_models.features.api import ContinuousInput, ContinuousOutput
 from bofire.data_models.strategies.doe import DOptimalityCriterion
+from bofire.strategies.doe import design as design_module
 from bofire.strategies.doe.design import (
     check_fixed_experiments,
     check_partially_and_fully_fixed_experiments,
@@ -1148,3 +1149,39 @@ def test_find_local_max_starts_lie_within_their_bounds(monkeypatch):
     for x0, restart_bounds in zip(starts, bounds):
         lower, upper = np.array(restart_bounds).T
         assert ((lower <= x0) & (x0 <= upper)).all()
+
+
+def _box_domain():
+    return Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in ["x1", "x2"]],
+        outputs=[ContinuousOutput(key="y")],
+    )
+
+
+def test_find_local_max_rejects_no_restarts():
+    domain = _box_domain()
+    objective = get_objective_function(
+        criterion=DOptimalityCriterion(formula="linear"),
+        domain=domain,
+        n_experiments=4,
+    )
+    with pytest.raises(ValueError, match="n_restarts must be at least 1"):
+        find_local_max(domain, objective_function=objective, n_restarts=0)
+
+
+def test_find_local_max_ranks_nan_criterion_last(monkeypatch):
+    """Among infeasible designs, one whose criterion is NaN is never preferred."""
+    domain = _box_domain()
+    objective = get_objective_function(
+        criterion=DOptimalityCriterion(formula="linear"),
+        domain=domain,
+        n_experiments=4,
+    )
+    # both designs violate the bounds; the first one has diverged
+    solutions = iter([np.full(8, np.nan), np.full(8, 2.0)])
+    monkeypatch.setattr(design_module, "_minimize", lambda **kwargs: next(solutions))
+    with pytest.warns(UserWarning, match="do not lie inside the domain"):
+        design = find_local_max(
+            domain, objective_function=objective, n_restarts=2, seed=0
+        )
+    assert (design.to_numpy() == 2.0).all()

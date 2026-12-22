@@ -624,7 +624,7 @@ def sample_starting_designs(
     n_experiments: int,
     n_designs: int = 1,
     seed: Optional[int] = None,
-) -> List[Tuple[np.ndarray, List[Tuple[float, float]]]]:
+) -> list[tuple[np.ndarray, list[tuple[float, float]]]]:
     """Draws random starting designs and the bounds they are solved within.
 
     Every experiment gets a set of active features drawn uniformly from those
@@ -664,7 +664,7 @@ def sample_starting_designs(
         set_seed, *row_seeds = design_seed.generate_state(n_experiments + 1)
         sets = sampler.sample(n=n_experiments, seed=int(set_seed), distinct=True)
         x0 = np.empty((n_experiments, len(domain.inputs)))
-        rows_per_set: dict = {}
+        rows_per_set: dict[tuple[str, ...], list[int]] = {}
         for i, active in enumerate(sets):
             rows_per_set.setdefault(active, []).append(i)
         for active, rows in rows_per_set.items():
@@ -688,7 +688,7 @@ def _sample_points(domain: Domain, n: int, seed: int) -> np.ndarray:
         points = RandomStrategy.make(
             domain=domain, seed=seed, n_burnin=100, n_thinning=4
         ).ask(n, raise_validation_error=False)
-    except ValueError as e:
+    except Exception as e:
         warnings.warn(
             f"Random sampling of the starting designs failed ({e}); sampling "
             "uniformly within the input bounds instead, ignoring the constraints.",
