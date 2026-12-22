@@ -1122,3 +1122,29 @@ def test_find_local_max_restarts_redraw_nchoosek_patterns(monkeypatch):
     patterns = _nchoosek_zero_patterns(monkeypatch, seed=3)
     assert len(set(patterns)) == 3
     assert patterns == _nchoosek_zero_patterns(monkeypatch, seed=3)
+
+
+def test_find_local_max_starts_lie_within_their_bounds(monkeypatch):
+    """The starting point of every restart is drawn from the same sets of active
+    inputs as its bounds."""
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=f"x{i + 1}", bounds=(0, 1)) for i in range(4)]
+        + [ContinuousInput(key="z", bounds=(0.2, 1), allow_zero=True)],
+        outputs=[ContinuousOutput(key="y")],
+        constraints=[
+            NChooseKConstraint(
+                features=[f"x{i + 1}" for i in range(4)],
+                min_count=1,
+                max_count=2,
+                none_also_valid=False,
+            )
+        ],
+    )
+    bounds = []
+    starts = _patch_solver(monkeypatch, bounds=bounds)
+    find_local_max(
+        domain, _linear_d_optimality(domain, n_experiments=10), n_restarts=3, seed=0
+    )
+    for x0, restart_bounds in zip(starts, bounds):
+        lower, upper = np.array(restart_bounds).T
+        assert ((lower <= x0) & (x0 <= upper)).all()

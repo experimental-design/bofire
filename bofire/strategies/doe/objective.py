@@ -35,7 +35,7 @@ from bofire.strategies.doe.utils import (
     constraints_as_scipy_constraints,
     convert_formula_to_string,
     get_formula_from_string,
-    nchoosek_constraints_as_bounds,
+    sample_starting_designs,
 )
 from bofire.utils.torch_tools import tkwargs
 
@@ -175,7 +175,7 @@ class IOptimality(ModelBasedObjective):
             if n_space_filling_points is None:
                 n_space_filling_points = n_experiments * 10
 
-            x0 = domain.inputs.sample(n=n_space_filling_points).to_numpy().flatten()
+            [(x0, bounds)] = sample_starting_designs(domain, n_space_filling_points)
             objective_function = SpaceFilling(
                 domain=domain,
                 n_experiments=n_space_filling_points,
@@ -185,7 +185,6 @@ class IOptimality(ModelBasedObjective):
             constraints = constraints_as_scipy_constraints(
                 domain, n_space_filling_points, ignore_nchoosek=True
             )
-            bounds = nchoosek_constraints_as_bounds(domain, n_space_filling_points)
 
             x = _minimize(
                 objective_function=objective_function,

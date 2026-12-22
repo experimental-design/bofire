@@ -36,7 +36,7 @@ from bofire.strategies.doe.utils_categorical_discrete import (
 )
 from bofire.strategies.progress import AskProgressCallback, scipy_progress_callback
 from bofire.strategies.random import RandomStrategy
-from bofire.utils.linear_feasibility import is_linearly_feasible
+from bofire.utils.nchoosek_sampler import ActiveSetSampler
 
 
 CYIPOPT_AVAILABLE = importlib.util.find_spec("cyipopt") is not None
@@ -621,227 +621,83 @@ class ConstraintWrapper:
         )
 
 
-def _constraint_patterns(
-    all_keys: list[str],
-    constraint: NChooseKConstraint,
-) -> list[dict[int, bool]]:
-    """Generate dicts for one constraint."""
-    patterns_of_constraint = []
-    n_features = len(constraint.features)
-    ind = [i for i, key in enumerate(all_keys) if key in constraint.features]
-    for k in range(max(constraint.min_count, 1), constraint.max_count + 1):
-        n_inactive = n_features - k
-        if n_inactive > 0:
-            for combo in combinations(ind, r=n_inactive):
-                inactive_set = set(combo)
-                patterns_of_constraint.append(
-                    {idx: (idx not in inactive_set) for idx in ind}
-                )
-        else:
-            patterns_of_constraint.append({idx: True for idx in ind})
-    return patterns_of_constraint
-
-
-def _merge_two(
-    patterns_of_constraint_a: list[dict[int, bool]],
-    patterns_of_constraint_b: list[dict[int, bool]],
-) -> list[dict[int, bool]]:
-    """Merge two pattern lists, filtering conflicts.
-
-    Uses a hash-join on shared feature indices: patterns from A are
-    bucketed by their assignment to shared keys, so each pattern from B
-    only needs to merge with the bucket that agrees on those keys.
-
-    pattern_of_constraint_a: {feature_index: is_active} dict from constraint A
-    pattern_of_constraint_b: {feature_index: is_active} dict from constraint B
-
-    returns: merged {feature_index: is_active} dict if no conflicts, else None
-
-    """
-    # Identify shared feature indices between the two sides.
-    shared = set(patterns_of_constraint_a[0].keys()).intersection(
-        set(patterns_of_constraint_b[0].keys())
-    )
-
-    patterns_of_merged_constraints = []
-    if shared:
-        # Bucket patterns by their assignment on shared indices.
-        # if activation_per_feature= {0: True, 1:True , 2: False} is a pattern and shared=[0,2], the key is (True, False)
-        sorted_shared = sorted(shared)
-        map_pattern_of_shared_to_global_pattern = {
-            tuple(activation_per_feature[idx] for idx in sorted_shared): []
-            for activation_per_feature in patterns_of_constraint_a
-        }
-        for activation_per_feature in patterns_of_constraint_a:
-            pattern_of_shared = tuple(
-                activation_per_feature[idx] for idx in sorted_shared
-            )
-            map_pattern_of_shared_to_global_pattern[pattern_of_shared].append(
-                activation_per_feature
-            )
-
-        for activation_per_feature_b in patterns_of_constraint_b:
-            pattern_of_shared = tuple(
-                activation_per_feature_b[idx] for idx in sorted_shared
-            )
-            for activation_per_feature_a in map_pattern_of_shared_to_global_pattern.get(
-                pattern_of_shared, ()
-            ):
-                merged = dict(activation_per_feature_a)
-                merged.update(activation_per_feature_b)
-                patterns_of_merged_constraints.append(merged)
-    else:
-        # No shared features — full cross-product.
-        for activation_per_feature_b in patterns_of_constraint_b:
-            for activation_per_feature_a in patterns_of_constraint_a:
-                merged = dict(activation_per_feature_a)
-                merged.update(activation_per_feature_b)
-                patterns_of_merged_constraints.append(merged)
-
-    return patterns_of_merged_constraints
-
-
-def _get_nchoosek_combined_patterns(
-    domain: Domain,
-) -> list[tuple[int, ...]]:
-    """Generate combined deactivation patterns across all NChooseK constraints.
-
-    For each constraint, per-feature active/inactive patterns are generated
-    for every allowed activity level.  When multiple constraints share
-    features, patterns are merged incrementally (pairwise) rather than via
-    a single giant Cartesian product, pruning inconsistent combinations
-    early.
-
-    Consistency: If a feature is shared by multiple constraints, it must be active in all or
-    inactive in all to yield a valid combined pattern.
-
-    Returns:
-        Tuples containing the domain-level indices of features to deactivate
-        (pin to 0) for one experiment slot.  Duplicates are possible when
-        constraints are disjoint; the caller should deduplicate if needed.
-    """
-    nchoosek_constraints = [
-        c for c in domain.constraints if isinstance(c, NChooseKConstraint)
-    ]
-
-    if not nchoosek_constraints:
-        return []
-
-    all_keys = domain.inputs.get_keys()
-
-    # Incremental pairwise merge — each step only materialises a generator
-    merged_patterns = _constraint_patterns(all_keys, nchoosek_constraints[0])
-    for constraint in nchoosek_constraints[1:]:
-        merged_patterns = _merge_two(
-            merged_patterns, _constraint_patterns(all_keys, constraint)
-        )
-
-    allowed_constraint_patterns = []
-    for merged in merged_patterns:
-        allowed_constraint_patterns.append(
-            tuple(sorted(idx for idx, active in merged.items() if not active))
-        )
-    return allowed_constraint_patterns
-
-
-def _build_nchoosek_combined_patterns(
-    domain: Domain,
-) -> list[tuple[int, ...]]:
-    """Collect combined deactivation patterns feasible under linear constraints.
-
-    Args:
-        domain: Fully continuous domain whose NChooseK constraints should be combined.
-
-    Returns:
-        A deduplicated list of inactive-index tuples. The domain is not modified.
-
-    Raises:
-        ValueError: When no combined pattern satisfies the NChooseK constraints,
-            input bounds, and linear constraints.
-        RuntimeError: When the linear feasibility solver fails unexpectedly.
-    """
-    result = list(set(_get_nchoosek_combined_patterns(domain)))
-
-    if not result and any(
-        isinstance(c, NChooseKConstraint) for c in domain.constraints
-    ):
-        raise ValueError(
-            "No valid combined NChooseK patterns exist. "
-            "The overlapping constraints are contradictory."
-        )
-
-    keys = domain.inputs.get_keys()
-    feasible = [
-        pattern
-        for pattern in result
-        if is_linearly_feasible(domain, [keys[idx] for idx in pattern])
-    ]
-    if result and not feasible:
-        raise ValueError(
-            "No combined NChooseK patterns are feasible under the input bounds "
-            "and linear constraints."
-        )
-    return feasible
-
-
-def nchoosek_constraints_as_bounds(
+def sample_starting_designs(
     domain: Domain,
     n_experiments: int,
-    rng: Optional[np.random.Generator] = None,
-    patterns: Optional[list[tuple[int, ...]]] = None,
-) -> list:
-    """Build bounds that enforce the domain's NChooseK constraints.
+    n_designs: int = 1,
+    seed: Optional[int] = None,
+) -> List[Tuple[np.ndarray, List[Tuple[float, float]]]]:
+    """Draws random starting designs and the bounds they are solved within.
 
-    Every experiment gets one feasible pattern of inputs pinned to zero. The
-    patterns are drawn by cycling through a shuffled list, so no pattern repeats
-    before all have been used.
+    Every experiment gets a set of active features drawn uniformly from those
+    that satisfy the NChooseK constraints and the `allow_zero` inputs, without
+    repeating a set within a design before all have been used: its inactive
+    zeroable inputs get the bounds `(0, 0)`, its active ones keep their bounds.
+    Its starting point satisfies these bounds and, where possible, the linear and
+    nonlinear constraints. Each design is drawn from its own seed derived from
+    `seed`, so the first design does not depend on `n_designs`.
 
     Args:
         domain: Domain with only continuous inputs.
-        n_experiments: Number of experiments in the design.
-        rng: Random generator for shuffling the patterns. Defaults to an
-            unseeded one.
-        patterns: The domain's feasible patterns, as returned by
-            ``_build_nchoosek_combined_patterns``. Pass them to avoid building
-            them again when drawing bounds repeatedly for the same domain.
+        n_experiments: Number of experiments per design.
+        n_designs: Number of designs.
+        seed: Random seed. Defaults to `None` (not reproducible).
 
     Returns:
-        Bounds that respect NChooseK constraints. The domain is not modified.
+        Per design, the flattened starting point and the bounds of every variable,
+        both experiment by experiment in the order of `domain.inputs`.
 
     Raises:
-        ValueError: If the domain contains non-continuous inputs.
+        ValueError: If the domain contains non-continuous inputs, if the NChooseK
+            constraints contradict each other, or if no set of active features
+            satisfies the linear constraints.
     """
-    # Bounds are built per continuous input, but NChooseK patterns index all
+    # Bounds are built per continuous input, but starting points cover all
     # inputs. Only a fully continuous domain keeps the two aligned.
     if len(domain.inputs.get(ContinuousInput)) != len(domain.inputs):
         raise ValueError(
-            "nchoosek_constraints_as_bounds expects a fully continuous domain. "
+            "sample_starting_designs expects a fully continuous domain. "
             "Discrete and categorical inputs must be relaxed to continuous "
-            "variables first, as DoEStrategy does via create_continuous_domain; "
-            "this function is not meant to be called directly with a mixed domain."
+            "variables first, as DoEStrategy does via create_continuous_domain."
         )
-    if rng is None:
-        rng = np.random.default_rng()
-    if patterns is None:
-        patterns = _build_nchoosek_combined_patterns(domain)
+    sampler = ActiveSetSampler(domain)
+    designs = []
+    for design_seed in np.random.SeedSequence(seed).spawn(n_designs):
+        set_seed, *row_seeds = design_seed.generate_state(n_experiments + 1)
+        sets = sampler.sample(n=n_experiments, seed=int(set_seed), distinct=True)
+        x0 = np.empty((n_experiments, len(domain.inputs)))
+        rows_per_set: dict = {}
+        for i, active in enumerate(sets):
+            rows_per_set.setdefault(active, []).append(i)
+        for active, rows in rows_per_set.items():
+            x0[rows] = _sample_points(
+                sampler.pinned_domain(active), len(rows), int(row_seeds[rows[0]])
+            )
+        bounds = [bound for active in sets for bound in sampler.bounds(active)]
+        designs.append((x0.flatten(), bounds))
+    return designs
 
-    # bounds without NChooseK constraints
-    bounds = np.array(
-        [p.bounds for p in domain.inputs.get(ContinuousInput)] * n_experiments,
-    )
 
-    if patterns:
-        D = len(domain.inputs)
-        n_patterns = len(patterns)
-        order = rng.permutation(n_patterns)
-        for i in range(n_experiments):
-            if i > 0 and i % n_patterns == 0:
-                order = rng.permutation(n_patterns)
-            for idx in patterns[order[i % n_patterns]]:
-                bounds[idx + i * D, :] = [0, 0]
+def _sample_points(domain: Domain, n: int, seed: int) -> np.ndarray:
+    """`n` random points of `domain`, rows in the order of `domain.inputs`.
 
-    # convert bounds to list of tuples
-    return [(b[0], b[1]) for b in bounds]
+    The random walk is kept short: the points only start the solver, and its
+    result does not improve with a longer walk. Falls back to uniform points
+    within the input bounds, ignoring the constraints, if `RandomStrategy` cannot
+    sample the domain.
+    """
+    try:
+        points = RandomStrategy.make(
+            domain=domain, seed=seed, n_burnin=100, n_thinning=4
+        ).ask(n, raise_validation_error=False)
+    except ValueError as e:
+        warnings.warn(
+            f"Random sampling of the starting designs failed ({e}); sampling "
+            "uniformly within the input bounds instead, ignoring the constraints.",
+            UserWarning,
+        )
+        points = domain.inputs.sample(n=n, seed=seed)
+    return points[domain.inputs.get_keys()].to_numpy()
 
 
 # BoFire's settings for pounce's limited-memory (L-BFGS) path. An explicit

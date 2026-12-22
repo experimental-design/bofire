@@ -41,7 +41,7 @@ class DoEStrategy(Strategy):
         **kwargs,
     ):
         super().__init__(data_model=data_model, **kwargs)
-        self._data_model = data_model
+        self._data_model: data_models.DoEStrategy = data_model
         self._partially_fixed_candidates = None
         self._fixed_candidates = None
         self._return_fixed_candidates = (

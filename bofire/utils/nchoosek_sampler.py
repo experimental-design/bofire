@@ -1,6 +1,8 @@
 import math
 import random
 from collections import Counter
+from collections.abc import Iterable
+from copy import deepcopy
 from functools import lru_cache
 from typing import NamedTuple
 
@@ -244,7 +246,11 @@ class ActiveSetSampler:
         self._feasible: dict[frozenset[str], bool] = {}
 
     def sample(
-        self, n: int = 1, seed: int | None = None, max_iters: int = 1000
+        self,
+        n: int = 1,
+        seed: int | None = None,
+        max_iters: int = 1000,
+        distinct: bool = False,
     ) -> list[tuple[str, ...]]:
         """Samples sets of active feature keys.
 
@@ -253,6 +259,10 @@ class ActiveSetSampler:
             seed: Random seed. Defaults to `None` (non-deterministic).
             max_iters: Maximum number of attempts per set to find one that
                 satisfies the linear constraints.
+            distinct: Whether to avoid repeating a set before all have been
+                drawn. Each set is then drawn uniformly from those not drawn yet;
+                once `max_iters` attempts find no new one, all sets are available
+                again.
 
         Returns:
             `n` sorted tuples of active feature keys.
@@ -263,20 +273,84 @@ class ActiveSetSampler:
         """
         rng = random.Random(seed)
         sets: list[tuple[str, ...]] = []
+        drawn: set[tuple[str, ...]] = set()
         for _ in range(n):
-            for _ in range(max_iters):
-                active = self._draw_active_set(rng)
-                if self._is_feasible(active):
-                    sets.append(tuple(sorted(active)))
-                    break
-            else:
-                raise ValueError(
-                    f"Failed to sample a valid NChooseK combination after "
-                    f"{max_iters} attempts. Check that the NChooseK constraints "
-                    f"are compatible with the input bounds and the linear "
-                    f"constraints (e.g. a mixture sum=1 forbids the empty subset).",
-                )
+            active, is_new = self._draw_feasible(rng, max_iters, avoid=drawn)
+            if not is_new:
+                drawn.clear()
+            if distinct:
+                drawn.add(active)
+            sets.append(active)
         return sets
+
+    def _draw_feasible(
+        self, rng: random.Random, max_iters: int, avoid: set[tuple[str, ...]]
+    ) -> tuple[tuple[str, ...], bool]:
+        """Draws a feasible set that is not in `avoid`.
+
+        Returns:
+            The sorted set, and whether it is not in `avoid`. If `max_iters`
+            attempts find only sets in `avoid`, the last of them is returned.
+
+        Raises:
+            ValueError: If no feasible set is found within `max_iters` attempts.
+        """
+        repeat = None
+        for _ in range(max_iters):
+            active = self._draw_active_set(rng)
+            if not self._is_feasible(active):
+                continue
+            key = tuple(sorted(active))
+            if key not in avoid:
+                return key, True
+            repeat = key
+        if repeat is None:
+            raise ValueError(
+                f"Failed to sample a valid NChooseK combination after "
+                f"{max_iters} attempts. Check that the NChooseK constraints "
+                f"are compatible with the input bounds and the linear "
+                f"constraints (e.g. a mixture sum=1 forbids the empty subset).",
+            )
+        return repeat, False
+
+    def pinned_domain(self, active: Iterable[str]) -> Domain:
+        """The domain restricted to one set of active features.
+
+        The inactive zeroable inputs are pinned to zero, the active ones keep their
+        bounds and can no longer be zero, and the NChooseK constraints are dropped.
+        Every point of the returned domain therefore satisfies them.
+
+        Args:
+            active: Keys of the active features, e.g. one set from `sample`.
+
+        Returns:
+            A copy of the domain; the domain of the sampler is not modified.
+        """
+        active = set(active)
+        domain = deepcopy(self.domain)
+        domain.constraints = domain.constraints.get(excludes=NChooseKConstraint)
+        for key in self.zeroable_keys:
+            feature = domain.inputs.get_by_key(key)
+            assert isinstance(feature, ContinuousInput)
+            feature.allow_zero = False
+            if key not in active:
+                feature.bounds = [0.0, 0.0]
+        return domain
+
+    def bounds(self, active: Iterable[str]) -> list[tuple[float, float]]:
+        """Bounds of the continuous inputs, in domain order, for one set of active
+        features: `(0, 0)` for inactive zeroable inputs, the input's bounds else.
+
+        Args:
+            active: Keys of the active features, e.g. one set from `sample`.
+        """
+        active = set(active)
+        return [
+            (0.0, 0.0)
+            if feature.key in self.zeroable_keys and feature.key not in active
+            else (float(feature.bounds[0]), float(feature.bounds[1]))
+            for feature in self.domain.inputs.get(ContinuousInput)
+        ]
 
     def _draw_active_set(self, rng: random.Random) -> set[str]:
         """Draws a set of active features uniformly from all valid sets.

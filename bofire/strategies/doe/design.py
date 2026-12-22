@@ -14,13 +14,11 @@ from bofire.data_models.domain.api import Domain
 from bofire.data_models.strategies.doe import DEFAULT_DOE_OPTIMIZER
 from bofire.strategies.doe.objective import Objective
 from bofire.strategies.doe.utils import (
-    _build_nchoosek_combined_patterns,
     _minimize,
     constraints_as_scipy_constraints,
-    nchoosek_constraints_as_bounds,
+    sample_starting_designs,
 )
 from bofire.strategies.progress import AskProgressCallback, AskProgressData
-from bofire.strategies.random import RandomStrategy
 
 
 def find_local_max(
@@ -110,11 +108,6 @@ def find_local_max(
         ignore_nchoosek=True,
     )
 
-    # NChooseK constraints become bounds pinning inputs to zero; every restart
-    # draws a new assignment of the feasible patterns to the experiments
-    nchoosek_patterns = _build_nchoosek_combined_patterns(domain)
-    rng = np.random.default_rng(seed)
-
     if fixed_experiments is not None:
         fixed_experiments.sort_index(axis=1, inplace=True)
         domain.validate_candidates(fixed_experiments, only_inputs=True)
@@ -132,10 +125,10 @@ def find_local_max(
     # Solve from every starting design and keep the best
     #
     designs = []
-    for x0 in _sample_starting_designs(domain, n_experiments, n_restarts, seed):
-        bounds = nchoosek_constraints_as_bounds(
-            domain, n_experiments, rng=rng, patterns=nchoosek_patterns
-        )
+    # NChooseK constraints and `allow_zero` inputs become bounds pinning inputs
+    # to zero; every restart draws its own sets of active inputs
+    starts = sample_starting_designs(domain, n_experiments, n_restarts, seed)
+    for x0, bounds in starts:
         if fixed_experiments is not None:
             bounds[: len(fixed_values)] = [(val, val) for val in fixed_values]
             x0[: len(fixed_values)] = fixed_values
@@ -173,35 +166,6 @@ def find_local_max(
         )
 
     return design
-
-
-def _sample_starting_designs(
-    domain: Domain, n_experiments: int, n_restarts: int, seed: Optional[int]
-) -> List[np.ndarray]:
-    """Draws ``n_restarts`` flattened random designs of ``n_experiments`` each.
-
-    The first design does not depend on ``n_restarts``.
-    """
-    try:
-        sampler = RandomStrategy.make(domain=domain, seed=seed)
-        return [
-            sampler.ask(n_experiments, raise_validation_error=False)
-            .to_numpy()
-            .flatten()
-            for _ in range(n_restarts)
-        ]
-    except ValueError as e:
-        warnings.warn(
-            f"Random sampling of the starting designs failed ({e}); sampling "
-            "uniformly within the input bounds instead, ignoring the constraints.",
-            UserWarning,
-        )
-    rng = np.random.default_rng(seed)
-    seeds = [seed] + [int(s) for s in rng.integers(2**31, size=n_restarts - 1)]
-    return [
-        domain.inputs.sample(n=n_experiments, seed=s).to_numpy().flatten()
-        for s in seeds
-    ]
 
 
 def _is_feasible(domain: Domain, design: pd.DataFrame) -> bool:
