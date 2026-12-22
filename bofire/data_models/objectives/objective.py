@@ -5,14 +5,14 @@ import numpy as np
 import pandas as pd
 from pydantic import Field
 
-from bofire.data_models.base import BaseModel
+from bofire.data_models.base import VersionedModel
 
 
 TGt0 = Annotated[float, Field(gt=0)]
 TGe0 = Annotated[float, Field(ge=0)]
 
 
-class Objective(BaseModel):
+class Objective(VersionedModel):
     """The base class for all objectives"""
 
     type: Any

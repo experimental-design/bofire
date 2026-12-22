@@ -5,12 +5,12 @@ import numpy as np
 import pandas as pd
 from pydantic import Field
 
-from bofire.data_models.base import BaseModel
+from bofire.data_models.base import VersionedModel
 from bofire.data_models.domain.features import Inputs
 from bofire.data_models.types import FeatureKeys
 
 
-class Constraint(BaseModel):
+class Constraint(VersionedModel):
     """Abstract base class to define constraints on the optimization space."""
 
     type: Any

@@ -6,8 +6,12 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
+### Added
+- Domains and everything they contain (features, objectives, constraints, their conditions and descriptors, and the `Inputs`, `Outputs` and `Constraints` containers) store a `schema_version`, so that data written by older releases can be upgraded on load. Constructing a model sets the current version, 1; data without a version was written before versioning and loads as version 0, and data of a newer version than the installed BoFire is rejected with a request to upgrade. Dumps now carry the extra `schema_version` key; dumps written before this change keep loading unchanged. The contributing guidelines describe how to deprecate and change data models.
+
 ### Changed
 - The `optimization` and `all` extras require `linear_operator>=0.6.2`, which supports PyTorch 2.16; the temporary `torch<2.16` cap is removed.
+- Pydantic 2.8 or newer is required, for its deprecation markers in the JSON schema.
 
 ### Fixed
 - `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).

@@ -94,6 +94,41 @@ Data models are built from untrusted input — deserialized JSON, user code — 
 
 **Use `assert` only for invariants, never for user errors.** `raise ValueError` for anything a user can cause; reserve `assert` for facts an earlier validation has already established. Asserts are stripped under `python -O`, so one must never be the only thing between a user and a wrong answer.
 
+## Deprecations and breaking changes
+
+Users store data models — domains above all — and load them again months later, often with a newer BoFire. A change to a data model therefore has two audiences: code that constructs the model in Python, and data that was serialized by an earlier release. Treat them separately.
+
+**Deprecate before you remove.** Following our [versioning](./README.md#versioning), a deprecated class or argument keeps working with a `DeprecationWarning` for at least one release and is removed at the earliest in the next breaking release. Record the deprecation under `### Deprecated` in the [changelog](./CHANGELOG.md), naming the replacement, and the removal as `**Breaking**` under `### Changed`. Use pydantic's own markers, so that the deprecation also reaches `model_json_schema()` and type checkers (this needs pydantic 2.8 or newer):
+
+- a class: decorate it with `@deprecated("Use X instead.")` from `typing_extensions`. It warns when the class is constructed or loaded, also nested in a domain, and is marked deprecated in the schema.
+- a field that keeps its meaning for now: `Field(deprecated="Use x instead.")` marks it in the schema and warns when it is read.
+- a renamed or removed argument: accept the old name in a `@model_validator(mode="before")` that warns and converts it, for the deprecation period only. The schema migrations below do not cover this, because constructing a model sets the current version, so nothing is upgraded. `AliasChoices` would accept the old name silently, so nobody would learn to switch.
+
+**Version the serialized form.** Every model a `Domain` can contain — features, objectives, constraints, their conditions and descriptors, and the containers — derives from `VersionedModel` and stores a `schema_version`; `tests/bofire/data_models/serialization/test_schema_versions.py` enforces this for every model reachable from `Domain`, so a new submodel has to derive from it too. Constructing a model sets the current version, `SCHEMA_VERSION` in `bofire/data_models/base.py`. Loaded data without a version was written before versioning and counts as version 0; data of an older version is upgraded on load, and data of a newer version is rejected with a request to upgrade BoFire.
+
+`extra="forbid"` stays: an unknown field is a typo or a removed option, and silently dropping it would run an experiment with settings nobody asked for.
+
+When you rename, remove or reinterpret a field, or rename a type, of a versioned model:
+
+1. Freeze the current dumps first: `python -m tests.bofire.data_models.serialization.freeze_schema_dumps` writes `tests/bofire/data_models/serialization/schema_dumps/v<SCHEMA_VERSION>/`. Never edit the dumps of an existing version.
+2. Increase `SCHEMA_VERSION` by one.
+3. Override `migrate_schema` on the class that changed. It receives the serialized data of one version and returns it in the shape of the next; delegate to `super()` first, so that changes of a base class reach its subclasses. Clients may send current data without a version, so data that already has the new shape must pass through unchanged. A renamed `type` is rewritten in the migration of the model that contains it, since pydantic picks the class by its `type` before any of the class's validators run. Renaming `none_also_valid` to `allow_all_zero` in version 2, for example, would read:
+
+    ```python
+    class NChooseKConstraint(IntrapointConstraint):
+        @classmethod
+        def migrate_schema(cls, data: dict, from_version: int) -> dict:
+            data = super().migrate_schema(data, from_version)
+            if from_version == 1 and "none_also_valid" in data:
+                data["allow_all_zero"] = data.pop("none_also_valid")
+            return data
+    ```
+
+4. If old data cannot be upgraded faithfully — a weight that no longer exists, bounds that are now invalid — raise a `ValueError` from `migrate_schema` that says what to change, rather than guessing.
+5. Every frozen version is loaded by `test_schema_versions.py`. Where your migration changes a dump, compare it with its expected upgraded form there, and describe the change as `**Breaking**` in the changelog if old data no longer loads unchanged.
+
+Migrations stay in the code base; the Python deprecation shims are removed with the deprecated argument.
+
 ## Tests
 
 If you add new functionality, make sure that it is tested properly and that it does not break existing code. Our tests run in our CI/CD pipeline. The test coverage is hidden from our Readme because it is not a very robust metric. However, you can find it in the outputs of our test-CI/CD-pipeline. See [example](https://github.com/experimental-design/bofire/actions/runs/13699899620/job/38310818934#step:5:795.).

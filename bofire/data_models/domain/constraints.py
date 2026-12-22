@@ -6,7 +6,7 @@ from typing import Generic, List, Literal, Optional, Type, TypeVar, Union
 import pandas as pd
 from pydantic import Field
 
-from bofire.data_models.base import BaseModel
+from bofire.data_models.base import VersionedModel
 from bofire.data_models.constraints.api import AnyConstraint, Constraint
 from bofire.data_models.filters import filter_by_class
 
@@ -16,7 +16,7 @@ CIncludes = TypeVar("CIncludes", bound=Union[AnyConstraint, Constraint])
 CExcludes = TypeVar("CExcludes", bound=Union[AnyConstraint, Constraint])
 
 
-class Constraints(BaseModel, Generic[C]):
+class Constraints(VersionedModel, Generic[C]):
     """Container of the constraints of a domain."""
 
     type: Literal["Constraints"] = "Constraints"

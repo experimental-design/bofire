@@ -6,7 +6,7 @@ import pandas as pd
 from pydantic import Field
 from pydantic.fields import FieldInfo
 
-from bofire.data_models.base import BaseModel
+from bofire.data_models.base import VersionedModel
 from bofire.data_models.encodings.api import AnyCategoricalEncoding
 from bofire.data_models.surrogates.scaler import ScalerEnum
 
@@ -14,7 +14,7 @@ from bofire.data_models.surrogates.scaler import ScalerEnum
 TTransform = Union[AnyCategoricalEncoding, ScalerEnum]
 
 
-class Feature(BaseModel):
+class Feature(VersionedModel):
     """The base class for all features."""
 
     type: Any

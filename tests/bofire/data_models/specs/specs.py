@@ -2,6 +2,8 @@ import random
 from abc import ABC, abstractmethod
 from typing import Any, Callable, List, Optional, Type
 
+from bofire.data_models.base import SCHEMA_VERSION, VersionedModel
+
 
 class Spec:
     """Spec <spec> for class <cls>."""
@@ -15,11 +17,12 @@ class Spec:
         return self.cls(**{**self.spec(), **kwargs})
 
     def typed_spec(self) -> dict:
-        """Return the <spec>, extended by {'type': <cls>.__name__}."""
-        return {
-            **self.spec(),
-            "type": self.cls.__name__,
-        }
+        """Return the <spec>, extended by {'type': <cls>.__name__} and, for versioned
+        data models, the current {'schema_version': ...}."""
+        spec = {**self.spec(), "type": self.cls.__name__}
+        if isinstance(self.cls, type) and issubclass(self.cls, VersionedModel):
+            spec.setdefault("schema_version", SCHEMA_VERSION)
+        return spec
 
     def __str__(self):
         return f"{self.cls.__name__}: {self.spec()}"

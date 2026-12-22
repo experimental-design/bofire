@@ -1,0 +1,20 @@
+[
+  {
+    "type": "Constraints",
+    "constraints": [
+      {
+        "type": "LinearInequalityConstraint",
+        "features": [
+          "a",
+          "b"
+        ],
+        "context": null,
+        "coefficients": [
+          1.0,
+          1.0
+        ],
+        "rhs": 1.0
+      }
+    ]
+  }
+]

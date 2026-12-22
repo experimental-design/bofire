@@ -1,0 +1,21 @@
+[
+  {
+    "type": "Outputs",
+    "features": [
+      {
+        "type": "ContinuousOutput",
+        "key": "a",
+        "context": null,
+        "unit": null,
+        "objective": null
+      },
+      {
+        "type": "ContinuousOutput",
+        "key": "b",
+        "context": null,
+        "unit": null,
+        "objective": null
+      }
+    ]
+  }
+]

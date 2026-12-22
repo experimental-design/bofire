@@ -1,0 +1,327 @@
+[
+  {
+    "type": "Domain",
+    "inputs": {
+      "type": "Inputs",
+      "features": [
+        {
+          "type": "ContinuousInput",
+          "key": "i1",
+          "context": null,
+          "unit": "°C",
+          "descriptors": null,
+          "bounds": [
+            3.0,
+            5.3
+          ],
+          "local_relative_bounds": null,
+          "stepsize": null,
+          "allow_zero": false
+        },
+        {
+          "type": "ContinuousInput",
+          "key": "i2",
+          "context": null,
+          "unit": "mg",
+          "descriptors": null,
+          "bounds": [
+            3.0,
+            5.3
+          ],
+          "local_relative_bounds": null,
+          "stepsize": null,
+          "allow_zero": false
+        },
+        {
+          "type": "ContinuousInput",
+          "key": "i3",
+          "context": null,
+          "unit": "°C",
+          "descriptors": null,
+          "bounds": [
+            3.0,
+            5.3
+          ],
+          "local_relative_bounds": null,
+          "stepsize": null,
+          "allow_zero": false
+        }
+      ]
+    },
+    "outputs": {
+      "type": "Outputs",
+      "features": [
+        {
+          "type": "ContinuousOutput",
+          "key": "o1",
+          "context": null,
+          "unit": "area %",
+          "objective": {
+            "type": "MaximizeObjective",
+            "bounds": [
+              0.1,
+              0.9
+            ]
+          }
+        },
+        {
+          "type": "ContinuousOutput",
+          "key": "o2",
+          "context": null,
+          "unit": null,
+          "objective": {
+            "type": "MaximizeObjective",
+            "bounds": [
+              0.1,
+              0.9
+            ]
+          }
+        }
+      ]
+    },
+    "constraints": {
+      "type": "Constraints",
+      "constraints": []
+    },
+    "context": null
+  },
+  {
+    "type": "Domain",
+    "inputs": {
+      "type": "Inputs",
+      "features": [
+        {
+          "type": "ContinuousInput",
+          "key": "water",
+          "context": null,
+          "unit": null,
+          "descriptors": null,
+          "bounds": [
+            0.0,
+            1.0
+          ],
+          "local_relative_bounds": null,
+          "stepsize": null,
+          "allow_zero": false
+        },
+        {
+          "type": "ContinuousInput",
+          "key": "ethanol",
+          "context": null,
+          "unit": null,
+          "descriptors": null,
+          "bounds": [
+            0.1,
+            1.0
+          ],
+          "local_relative_bounds": null,
+          "stepsize": null,
+          "allow_zero": true
+        },
+        {
+          "type": "ContinuousInput",
+          "key": "temperature",
+          "context": null,
+          "unit": "°C",
+          "descriptors": null,
+          "bounds": [
+            20.0,
+            80.0
+          ],
+          "local_relative_bounds": null,
+          "stepsize": null,
+          "allow_zero": false
+        },
+        {
+          "type": "DiscreteInput",
+          "key": "stirrer",
+          "context": null,
+          "unit": null,
+          "descriptors": null,
+          "values": [
+            100.0,
+            200.0,
+            400.0
+          ],
+          "rtol": 1e-07
+        },
+        {
+          "type": "CategoricalInput",
+          "key": "solvent",
+          "context": null,
+          "categories": [
+            "water",
+            "ethanol",
+            "propanol"
+          ],
+          "descriptors": {
+            "columns": {
+              "logP": [
+                -1.4,
+                -0.3,
+                0.3
+              ]
+            },
+            "structure": [
+              "O",
+              "CCO",
+              "CCCO"
+            ]
+          },
+          "allowed": [
+            true,
+            true,
+            false
+          ]
+        }
+      ]
+    },
+    "outputs": {
+      "type": "Outputs",
+      "features": [
+        {
+          "type": "ContinuousOutput",
+          "key": "yield",
+          "context": null,
+          "unit": null,
+          "objective": {
+            "type": "MaximizeSigmoidObjective",
+            "steepness": 0.5,
+            "tp": 50.0
+          }
+        },
+        {
+          "type": "ContinuousOutput",
+          "key": "cost",
+          "context": null,
+          "unit": null,
+          "objective": {
+            "type": "MinimizeObjective",
+            "bounds": [
+              0.0,
+              10.0
+            ]
+          }
+        },
+        {
+          "type": "CategoricalOutput",
+          "key": "phase",
+          "context": null,
+          "categories": [
+            "solid",
+            "liquid"
+          ],
+          "objective": {
+            "type": "ConstrainedCategoricalObjective",
+            "categories": [
+              "solid",
+              "liquid"
+            ],
+            "desirability": [
+              false,
+              true
+            ]
+          }
+        }
+      ]
+    },
+    "constraints": {
+      "type": "Constraints",
+      "constraints": [
+        {
+          "type": "LinearEqualityConstraint",
+          "features": [
+            "water",
+            "ethanol"
+          ],
+          "context": null,
+          "coefficients": [
+            1.0,
+            1.0
+          ],
+          "rhs": 1.0
+        },
+        {
+          "type": "LinearInequalityConstraint",
+          "features": [
+            "water",
+            "temperature"
+          ],
+          "context": null,
+          "coefficients": [
+            1.0,
+            0.01
+          ],
+          "rhs": 1.5
+        },
+        {
+          "type": "NChooseKConstraint",
+          "features": [
+            "water",
+            "ethanol"
+          ],
+          "context": null,
+          "min_count": 1,
+          "max_count": 2,
+          "none_also_valid": false
+        },
+        {
+          "type": "NonlinearInequalityConstraint",
+          "features": [
+            "water",
+            "ethanol"
+          ],
+          "context": null,
+          "expression": "water**2 + ethanol**2 - 1",
+          "jacobian_expression": "[2*water, 2*ethanol]",
+          "hessian_expression": "[[2, 0], [0, 2]]"
+        },
+        {
+          "type": "ProductInequalityConstraint",
+          "features": [
+            "water",
+            "temperature"
+          ],
+          "context": null,
+          "exponents": [
+            1.0,
+            1.0
+          ],
+          "rhs": 60.0,
+          "sign": 1
+        },
+        {
+          "type": "InterpointEqualityConstraint",
+          "features": [
+            "temperature"
+          ],
+          "context": null,
+          "multiplicity": 2
+        },
+        {
+          "type": "CategoricalExcludeConstraint",
+          "features": [
+            "solvent",
+            "temperature"
+          ],
+          "context": null,
+          "conditions": [
+            {
+              "type": "SelectionCondition",
+              "selection": [
+                "water"
+              ]
+            },
+            {
+              "type": "ThresholdCondition",
+              "threshold": 60.0,
+              "operator": ">"
+            }
+          ],
+          "logical_op": "AND"
+        }
+      ]
+    },
+    "context": "Mixed formulation problem covering every kind of nested data model."
+  }
+]

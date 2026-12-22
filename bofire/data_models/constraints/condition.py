@@ -6,7 +6,7 @@ import pandas as pd
 from numpy.typing import ArrayLike
 from pydantic import Field
 
-from bofire.data_models.base import BaseModel
+from bofire.data_models.base import VersionedModel
 from bofire.data_models.features.categorical import CategoricalInput
 from bofire.data_models.features.continuous import ContinuousInput
 from bofire.data_models.features.discrete import DiscreteInput
@@ -24,7 +24,7 @@ threshold_operators: dict[str, Callable] = {
 }
 
 
-class Condition(BaseModel):
+class Condition(VersionedModel):
     """Base class for all conditions.
 
     Conditions evaluate an expression regarding a single feature.

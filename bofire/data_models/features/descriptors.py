@@ -23,7 +23,7 @@ from typing import Dict, List, Optional, Sequence
 import pandas as pd
 from pydantic import Field, field_validator, model_validator
 
-from bofire.data_models.base import BaseModel
+from bofire.data_models.base import VersionedModel
 
 
 def _validate_smiles(values: List[str]) -> None:
@@ -48,7 +48,7 @@ def _validate_smiles(values: List[str]) -> None:
         smiles2mol(value)
 
 
-class Descriptors(BaseModel):
+class Descriptors(VersionedModel):
     """A rectangular block of per-level descriptor data.
 
     A "level" is a row of the block, providing the descriptor data for one distinct

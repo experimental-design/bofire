@@ -1,0 +1,110 @@
+[
+  {
+    "type": "CloseToTargetObjective",
+    "target_value": 42.0,
+    "exponent": 2.0
+  },
+  {
+    "type": "MaximizeObjective",
+    "bounds": [
+      0.1,
+      0.9
+    ]
+  },
+  {
+    "type": "MaximizeSigmoidObjective",
+    "steepness": 0.2,
+    "tp": 0.3
+  },
+  {
+    "type": "MinimizeObjective",
+    "bounds": [
+      0.1,
+      0.9
+    ]
+  },
+  {
+    "type": "MovingMaximizeSigmoidObjective",
+    "steepness": 0.2,
+    "tp": 0.3
+  },
+  {
+    "type": "MinimizeSigmoidObjective",
+    "steepness": 0.2,
+    "tp": 0.3
+  },
+  {
+    "type": "TargetObjective",
+    "target_value": 0.4,
+    "tolerance": 0.4,
+    "steepness": 0.3
+  },
+  {
+    "type": "ConstrainedCategoricalObjective",
+    "categories": [
+      "green",
+      "red",
+      "blue"
+    ],
+    "desirability": [
+      true,
+      false,
+      true
+    ]
+  },
+  {
+    "type": "IncreasingDesirabilityObjective",
+    "bounds": [
+      0.0,
+      10.0
+    ],
+    "clip": true,
+    "log_shape_factor": 1.0
+  },
+  {
+    "type": "IncreasingDesirabilityObjective",
+    "bounds": [
+      0.0,
+      10.0
+    ],
+    "clip": true,
+    "log_shape_factor": -1.0
+  },
+  {
+    "type": "DecreasingDesirabilityObjective",
+    "bounds": [
+      0.0,
+      10.0
+    ],
+    "clip": true,
+    "log_shape_factor": 1.0
+  },
+  {
+    "type": "DecreasingDesirabilityObjective",
+    "bounds": [
+      0.0,
+      10.0
+    ],
+    "clip": true,
+    "log_shape_factor": -1.0
+  },
+  {
+    "type": "PeakDesirabilityObjective",
+    "bounds": [
+      0.0,
+      10.0
+    ],
+    "clip": true,
+    "log_shape_factor": 0.0,
+    "log_shape_factor_decreasing": 0.0,
+    "peak_position": 5.0
+  },
+  {
+    "type": "InRangeDesirability",
+    "bounds": [
+      0.0,
+      10.0
+    ],
+    "clip": true
+  }
+]
