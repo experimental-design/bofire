@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from pydantic import Field, field_validator, model_validator
 
-from bofire.data_models.base import BaseModel
+from bofire.data_models.base import VersionedModel
 from bofire.data_models.constraints.api import (
     AnyConstraint,
     Constraint,
@@ -34,7 +34,7 @@ def is_numeric(s: Union[pd.Series, pd.DataFrame]) -> bool:
     return s.apply(lambda s: pd.to_numeric(s, errors="coerce").notnull().all()).all()
 
 
-class Domain(BaseModel):
+class Domain(VersionedModel):
     """Definition of an optimization problem: its input features, its output
     features with their objectives, and the constraints every proposed experiment
     has to satisfy.

@@ -1,0 +1,283 @@
+[
+  {
+    "type": "SumFeature",
+    "key": "8c63dc9d-4951-4aac-b730-6565b6cfac7c",
+    "context": null,
+    "features": [
+      "a",
+      "b",
+      "c"
+    ],
+    "keep_features": true
+  },
+  {
+    "type": "ProductFeature",
+    "key": "c7fb166e-822b-499d-b9cc-38753ad3f769",
+    "context": null,
+    "features": [
+      "a",
+      "b",
+      "c"
+    ],
+    "keep_features": true
+  },
+  {
+    "type": "ProductFeature",
+    "key": "dbe796ec-fc9d-4b6a-86b9-5e4f5ee294e9",
+    "context": null,
+    "features": [
+      "a",
+      "a"
+    ],
+    "keep_features": true
+  },
+  {
+    "type": "MeanFeature",
+    "key": "ee359c47-782b-4980-9465-90d40ebe0bdf",
+    "context": null,
+    "features": [
+      "a",
+      "b",
+      "c"
+    ],
+    "keep_features": false
+  },
+  {
+    "columns": [
+      "alpha",
+      "beta"
+    ],
+    "generators": [],
+    "filter_descriptors": false,
+    "correlation_cutoff": 0.95,
+    "type": "WeightedSumFeature",
+    "key": "dc6f351f-6791-4795-a9e9-159a0cc45443",
+    "context": null,
+    "features": [
+      "a",
+      "b",
+      "c"
+    ],
+    "keep_features": true,
+    "normalize": false
+  },
+  {
+    "type": "InterpolateFeature",
+    "key": "070ea9cc-245d-4549-8adc-66ea81852fff",
+    "context": null,
+    "features": [
+      "x1",
+      "x2",
+      "y1",
+      "y2"
+    ],
+    "keep_features": true,
+    "x_keys": [
+      "x1",
+      "x2"
+    ],
+    "y_keys": [
+      "y1",
+      "y2"
+    ],
+    "interpolation_range": [
+      0.0,
+      60.0
+    ],
+    "n_interpolation_points": 20,
+    "prepend_x": [],
+    "append_x": [],
+    "prepend_y": [],
+    "append_y": [],
+    "normalize_y": 1.0,
+    "normalize_x": false
+  },
+  {
+    "type": "InterpolateFeature",
+    "key": "caabc66c-b452-4d66-a663-7b0c03964433",
+    "context": null,
+    "features": [
+      "x1",
+      "x2",
+      "y1",
+      "y2"
+    ],
+    "keep_features": true,
+    "x_keys": [
+      "x1",
+      "x2"
+    ],
+    "y_keys": [
+      "y1",
+      "y2"
+    ],
+    "interpolation_range": [
+      0.0,
+      1.0
+    ],
+    "n_interpolation_points": 20,
+    "prepend_x": [
+      0.0
+    ],
+    "append_x": [],
+    "prepend_y": [
+      0.0
+    ],
+    "append_y": [],
+    "normalize_y": 2.0,
+    "normalize_x": true
+  },
+  {
+    "type": "CloneFeature",
+    "key": "7ebbb605-21af-43ad-83df-f185087acde1",
+    "context": null,
+    "features": [
+      "a",
+      "b"
+    ],
+    "keep_features": true
+  },
+  {
+    "type": "CloneFeature",
+    "key": "22e8730d-ec3c-4149-9bb1-fb09613354d0",
+    "context": null,
+    "features": [
+      "a"
+    ],
+    "keep_features": true
+  },
+  {
+    "type": "DiscreteInput",
+    "key": "2aeddf43-42e8-4db8-aa54-87109fa6cb83",
+    "context": null,
+    "unit": "mmol/l",
+    "descriptors": null,
+    "values": [
+      0.8064524538751193,
+      3.561590991709199
+    ],
+    "rtol": 1e-07
+  },
+  {
+    "type": "DiscreteInput",
+    "key": "1e3d92a1-b874-42e2-88bd-50fc55827128",
+    "context": null,
+    "unit": null,
+    "descriptors": {
+      "columns": {
+        "mw": [
+          46.0
+        ]
+      },
+      "structure": [
+        "CCO"
+      ]
+    },
+    "values": [
+      0.7061831448561156,
+      3.3158598030331476
+    ],
+    "rtol": 1e-07
+  },
+  {
+    "type": "ContinuousInput",
+    "key": "3477a668-2353-4aef-875c-4cc520a1d2d2",
+    "context": null,
+    "unit": "°C",
+    "descriptors": null,
+    "bounds": [
+      3.0,
+      5.3
+    ],
+    "local_relative_bounds": null,
+    "stepsize": null,
+    "allow_zero": false
+  },
+  {
+    "type": "CategoricalInput",
+    "key": "b4049a7d-5c24-42b1-bd9b-5cab973cbf5b",
+    "context": null,
+    "categories": [
+      "c1",
+      "c2",
+      "c3"
+    ],
+    "descriptors": null,
+    "allowed": [
+      true,
+      true,
+      false
+    ]
+  },
+  {
+    "type": "ContinuousOutput",
+    "key": "78195869-8d27-4d68-921a-4e41061e2dbc",
+    "context": null,
+    "unit": "%",
+    "objective": {
+      "type": "MaximizeObjective",
+      "bounds": [
+        0.1,
+        0.9
+      ]
+    }
+  },
+  {
+    "type": "CategoricalOutput",
+    "key": "0071c896-e067-420e-a3de-bba5cb7c6393",
+    "context": null,
+    "categories": [
+      "a",
+      "b",
+      "c"
+    ],
+    "objective": {
+      "type": "ConstrainedCategoricalObjective",
+      "categories": [
+        "a",
+        "b",
+        "c"
+      ],
+      "desirability": [
+        true,
+        true,
+        false
+      ]
+    }
+  },
+  {
+    "type": "CategoricalTaskInput",
+    "key": "e09a0cd7-87eb-4c13-8f63-eecf4615d7a6",
+    "context": null,
+    "categories": [
+      "process_1",
+      "process_2",
+      "process_3"
+    ],
+    "descriptors": null,
+    "allowed": [
+      true,
+      true,
+      true
+    ],
+    "fidelities": [
+      0,
+      1,
+      2
+    ]
+  },
+  {
+    "type": "ContinuousTaskInput",
+    "key": "3160fa9f-574a-4386-b98d-98f0d0206748",
+    "context": null,
+    "unit": "°C",
+    "descriptors": null,
+    "bounds": [
+      0.0,
+      1.0
+    ],
+    "local_relative_bounds": null,
+    "stepsize": null,
+    "allow_zero": false
+  }
+]

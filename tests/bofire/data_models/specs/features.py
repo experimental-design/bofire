@@ -2,6 +2,7 @@ import random
 import uuid
 
 import bofire.data_models.features.api as features
+from bofire.data_models.base import SCHEMA_VERSION
 from bofire.data_models.objectives.api import (
     ConstrainedCategoricalObjective,
     MaximizeObjective,
@@ -211,7 +212,11 @@ specs.add_valid(
         "values": [random.random(), random.random() + 3],
         "unit": random.choice(["°C", "mg", "mmol/l", None]),
         "rtol": 1e-7,
-        "descriptors": {"columns": {"mw": [46.0]}, "structure": ["CCO"]},
+        "descriptors": {
+            "columns": {"mw": [46.0]},
+            "structure": ["CCO"],
+            "schema_version": SCHEMA_VERSION,
+        },
         "context": None,
     },
 )

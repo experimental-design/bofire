@@ -1,0 +1,45 @@
+[
+  {
+    "type": "EngineeredFeatures",
+    "features": [
+      {
+        "type": "SumFeature",
+        "key": "sum1",
+        "context": null,
+        "features": [
+          "a",
+          "b"
+        ],
+        "keep_features": true
+      },
+      {
+        "type": "MeanFeature",
+        "key": "mean1",
+        "context": null,
+        "features": [
+          "a",
+          "b"
+        ],
+        "keep_features": true
+      },
+      {
+        "columns": [
+          "alpha",
+          "beta"
+        ],
+        "generators": [],
+        "filter_descriptors": false,
+        "correlation_cutoff": 0.95,
+        "type": "WeightedSumFeature",
+        "key": "weighted_sum1",
+        "context": null,
+        "features": [
+          "a",
+          "b"
+        ],
+        "keep_features": true,
+        "normalize": true
+      }
+    ]
+  }
+]

@@ -135,11 +135,20 @@ The key invariant enforced by `tests/bofire/data_models/serialization/test_seria
 
 ```python
 spec = some_spec.typed_spec()       # spec dict + {"type": ClassName}
+                                    # (+ {"schema_version": SCHEMA_VERSION} if versioned)
 obj = SomeClass(**spec)             # instantiate from spec
 assert obj.model_dump() == spec     # EXACT match required
 ```
 
 **This means:** every field that appears in `model_dump()` output must be present in the spec dict. When adding a new field with a default value to a base class (e.g., `context: Optional[str] = None` on `Feature`), you must add that field with its default to **every `add_valid()` spec** for all subclasses.
+
+Models a `Domain` can contain derive from `VersionedModel` (`bofire/data_models/base.py`)
+and dump a `schema_version`. `typed_spec()` adds it to the top level, and `.model_dump()`
+children carry it already; only a nested **plain dict** of a versioned model (e.g. a
+`descriptors` block) needs `"schema_version": SCHEMA_VERSION` written out. How to change
+or deprecate a versioned model, including the frozen dumps in
+`tests/bofire/data_models/serialization/schema_dumps/`, is described in
+`CONTRIBUTING.md` under "Deprecations and breaking changes".
 
 ### Spec File Patterns
 

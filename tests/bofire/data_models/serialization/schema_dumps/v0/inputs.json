@@ -1,0 +1,89 @@
+[
+  {
+    "type": "Inputs",
+    "features": [
+      {
+        "type": "CategoricalInput",
+        "key": "a",
+        "context": null,
+        "categories": [
+          "1",
+          "2"
+        ],
+        "descriptors": null,
+        "allowed": [
+          true,
+          true
+        ]
+      },
+      {
+        "type": "ContinuousInput",
+        "key": "b",
+        "context": null,
+        "unit": null,
+        "descriptors": null,
+        "bounds": [
+          0.0,
+          1.0
+        ],
+        "local_relative_bounds": null,
+        "stepsize": null,
+        "allow_zero": false
+      }
+    ]
+  },
+  {
+    "type": "Inputs",
+    "features": [
+      {
+        "type": "CategoricalInput",
+        "key": "a",
+        "context": null,
+        "categories": [
+          "1",
+          "2"
+        ],
+        "descriptors": null,
+        "allowed": [
+          true,
+          true
+        ]
+      },
+      {
+        "type": "ContinuousInput",
+        "key": "b",
+        "context": null,
+        "unit": null,
+        "descriptors": null,
+        "bounds": [
+          0.0,
+          1.0
+        ],
+        "local_relative_bounds": null,
+        "stepsize": null,
+        "allow_zero": false
+      },
+      {
+        "type": "CategoricalTaskInput",
+        "key": "c",
+        "context": null,
+        "categories": [
+          "a",
+          "b",
+          "c"
+        ],
+        "descriptors": null,
+        "allowed": [
+          true,
+          true,
+          true
+        ],
+        "fidelities": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+]

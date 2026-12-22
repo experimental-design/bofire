@@ -1,0 +1,156 @@
+[
+  {
+    "type": "ProductEqualityConstraint",
+    "features": [
+      "f1",
+      "f2",
+      "f3"
+    ],
+    "context": null,
+    "exponents": [
+      1.0,
+      9.0,
+      3.0
+    ],
+    "rhs": 0.8990303214188717,
+    "sign": 1
+  },
+  {
+    "type": "ProductInequalityConstraint",
+    "features": [
+      "f1",
+      "f2",
+      "f3"
+    ],
+    "context": null,
+    "exponents": [
+      4.0,
+      4.0,
+      7.0
+    ],
+    "rhs": 0.40911723111744713,
+    "sign": 1
+  },
+  {
+    "type": "LinearEqualityConstraint",
+    "features": [
+      "f1",
+      "f2",
+      "f3"
+    ],
+    "context": null,
+    "coefficients": [
+      9.0,
+      5.0,
+      10.0
+    ],
+    "rhs": 0.7801773500623201
+  },
+  {
+    "type": "LinearInequalityConstraint",
+    "features": [
+      "f1",
+      "f2",
+      "f3"
+    ],
+    "context": null,
+    "coefficients": [
+      2.0,
+      10.0,
+      1.0
+    ],
+    "rhs": 0.7282032561236312
+  },
+  {
+    "type": "NonlinearEqualityConstraint",
+    "features": [
+      "f1",
+      "f2",
+      "f3"
+    ],
+    "context": null,
+    "expression": "f1*f2",
+    "jacobian_expression": "[f2,f1,0]",
+    "hessian_expression": "[[0,1,0],[1,0,0],[0,0,0]]"
+  },
+  {
+    "type": "NonlinearInequalityConstraint",
+    "features": [
+      "f1",
+      "f2",
+      "f3"
+    ],
+    "context": null,
+    "expression": "f1*f2",
+    "jacobian_expression": "[f2,f1,0]",
+    "hessian_expression": "[[0,1,0],[1,0,0],[0,0,0]]"
+  },
+  {
+    "type": "NChooseKConstraint",
+    "features": [
+      "f1",
+      "f2",
+      "f3"
+    ],
+    "context": null,
+    "min_count": 1,
+    "max_count": 1,
+    "none_also_valid": false
+  },
+  {
+    "type": "InterpointEqualityConstraint",
+    "features": [
+      "f1"
+    ],
+    "context": null,
+    "multiplicity": 3
+  },
+  {
+    "type": "CategoricalExcludeConstraint",
+    "features": [
+      "solvent",
+      "catalyst"
+    ],
+    "context": null,
+    "conditions": [
+      {
+        "type": "SelectionCondition",
+        "selection": [
+          "Acetone",
+          "THF"
+        ]
+      },
+      {
+        "type": "SelectionCondition",
+        "selection": [
+          "alpha",
+          "beta"
+        ]
+      }
+    ],
+    "logical_op": "AND"
+  },
+  {
+    "type": "CategoricalExcludeConstraint",
+    "features": [
+      "solvent",
+      "temperature"
+    ],
+    "context": null,
+    "conditions": [
+      {
+        "type": "SelectionCondition",
+        "selection": [
+          "Acetone",
+          "THF"
+        ]
+      },
+      {
+        "type": "ThresholdCondition",
+        "threshold": 50.0,
+        "operator": ">"
+      }
+    ],
+    "logical_op": "AND"
+  }
+]

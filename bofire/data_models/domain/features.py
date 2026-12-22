@@ -22,7 +22,7 @@ import pandas as pd
 from pydantic import Field, PositiveInt, create_model, field_validator, validate_call
 from typing_extensions import Self
 
-from bofire.data_models.base import BaseModel
+from bofire.data_models.base import VersionedModel
 from bofire.data_models.encodings.encoding import CategoricalEncoding
 from bofire.data_models.features.api import (
     AnyEngineeredFeature,
@@ -55,7 +55,7 @@ F = TypeVar("F", bound=AnyFeature)
 FeatureSequence = Sequence[F]
 
 
-class _BaseFeatures(BaseModel, Generic[F]):
+class _BaseFeatures(VersionedModel, Generic[F]):
     """Container of features, both input and output features are allowed."""
 
     type: Literal["Features"] = "Features"
