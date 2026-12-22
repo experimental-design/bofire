@@ -17,6 +17,10 @@ keywords = [
 classifiers = [
     "Development Status :: 1 - Planning",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "License :: OSI Approved :: BSD License",
     "Topic :: Scientific/Engineering",
     "Intended Audience :: Science/Research",
@@ -25,7 +29,6 @@ classifiers = [
 readme = { file = "README.md", content-type = "text/markdown" }
 requires-python = ">=3.11.0, <3.15"
 dependencies = [
-    "numpy<2.5.0", # we pin due to some incompatibility with shap under uv dependency resolution
     "pandas>=3.0.0",
     "pydantic>=2.5",
     "scipy>=1.7",
@@ -36,15 +39,14 @@ dependencies = [
 [project.optional-dependencies]
 optimization = [
     "botorch[fully_bayesian]>=0.18.1",
-    "torch<2.16", # Temporary until a linear_operator release supports PyTorch 2.16.
+    "linear_operator>=0.6.2", # first release compatible with PyTorch 2.16
     "pounce-solver>=0.16,<1",
-    "numpy<2.5.0", # we pin due to some incompatibility with shap under uv dependency resolution
     "multiprocess",
     "plotly",
     "formulaic>=1.1.1",
     "cloudpickle>=2.0.0",
     "sympy>=1.12",
-    "cvxpy[CLARABEL,SCIP]<=1.8.2",
+    "cvxpy[CLARABEL,SCIP]",
     "scikit-learn>=1.0.0",
     "pymoo>=0.6.0",
     "shap>=0.48.0",
@@ -59,15 +61,14 @@ tests = ["pytest", "pytest-cov", "papermill"]
 docs = ["jupyter", "jupyter-cache", "matplotlib", "seaborn"]
 all = [
     "botorch[fully_bayesian]>=0.18.1",
-    "torch<2.16", # Temporary until a linear_operator release supports PyTorch 2.16.
+    "linear_operator>=0.6.2", # first release compatible with PyTorch 2.16
     "pounce-solver>=0.16,<1",
-    "numpy<2.5.0", # we pin due to some incompatibility with shap under uv dependency resolution
     "multiprocess",
     "plotly",
     "formulaic>=1.1.1",
     "cloudpickle>=2.0.0",
     "sympy>=1.12",
-    "cvxpy[CLARABEL,SCIP]<=1.8.2",
+    "cvxpy[CLARABEL,SCIP]",
     "scikit-learn>=1.0.0",
     "entmoot>=2.1.1",
     "pyomo<=6.9.4",
@@ -165,14 +166,24 @@ no-matching-overload = "ignore"
 invalid-argument-type = "ignore"
 # torch Module.__getattr__ returns Tensor|Module, causing false
 # "not callable" errors on every .expand(), .reshape(), etc.
-call-non-callable = "ignore"
+not-callable = "ignore"
 # torch tensor operations and model attribute assignments produce
 # false positives that vary across Python/stub versions.
 unsupported-operator = "warn"
 invalid-assignment = "warn"
-invalid-return-type = "warn"
+invalid-explicit-return = "warn"
 # BoFire intentionally narrows parameter types in subclass overrides.
-invalid-method-override = "warn"
+incompatible-method-override = "warn"
+# Pydantic subclasses narrow or redeclare inherited fields (types, defaults,
+# descriptions), and benchmark subclasses implement `_f` with a fixed signature.
+incompatible-attribute-override = "warn"
+incompatible-mutable-override = "warn"
+lost-keyword-for-regular-parameter = "warn"
+# Pydantic validators fill Optional fields and torch modules expose
+# `Tensor | Module` through __getattr__, so an attribute on one member of a
+# union is usually present at runtime. (`possibly-missing-attribute`, the
+# predecessor of this rule, was a warning.)
+missing-union-attribute = "warn"
 # Dynamic union rebuilding uses Union[tuple(list)] which is valid at
 # runtime but not statically analysable.
 invalid-type-form = "ignore"

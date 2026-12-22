@@ -10,6 +10,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 - `DoEStrategy.n_restarts` (default 1) solves the design problem from that many random starting designs and returns the best design that satisfies the constraints, which makes a poor local optimum less likely (#351). `step` of the progress callback counts on across restarts.
 
 ### Changed
+- The `optimization` and `all` extras require `linear_operator>=0.6.2`, which supports PyTorch 2.16; the temporary `torch<2.16` cap is removed.
 - `DoEStrategy` draws which inputs are zero in each experiment, for NChooseK constraints and `allow_zero` inputs, with the same uniform sampler as `RandomStrategy`, instead of listing every allowed combination beforehand. Within a design, a combination repeats only once all others have been used. Domains with many combinations no longer take seconds per `ask`. The draw follows the strategy's `seed` and is redone for every restart, and every starting point lies within the bounds of its experiment. Seeded designs with NChooseK constraints or `allow_zero` inputs therefore differ from those of earlier versions.
 - `find_local_max` no longer takes the `sampling` argument, which had no effect.
 - `nchoosek_constraints_as_bounds` in `bofire.strategies.doe.utils` is replaced by `sample_starting_designs`, which returns the starting points together with their bounds. The opt-in performance test of the removed NChooseK pattern filter is gone with it.
@@ -17,7 +18,6 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 ### Fixed
 - `DoEStrategy` sets `allow_zero` inputs that are not part of an NChooseK constraint to zero in some experiments; before, they were never zero. It also respects `none_also_valid`, and allows experiments without active inputs when `min_count=0`.
 - `RandomStrategy` samples the active features of NChooseK constraints uniformly also when constraints share features. Before, sets made of shared features were drawn too often (43% instead of 20% for "at most 1 of {a, b}" with "at most 1 of {b, c}"), and tightly overlapping constraints could fail with "Failed to sample a valid NChooseK combination" although valid sets existed. Contradictory NChooseK constraints now raise a clear error. Seeded samples change for such domains and for domains with several `allow_zero` inputs, which were visited in the iteration order of a set of strings and gave different samples for the same seed in different processes; the same seed now gives the same samples.
-- Optimization dependencies temporarily require PyTorch below 2.16 until a compatible `linear_operator` release is available.
 - `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).
 - `NChooseKConstraint` rejects negative `min_count` and `max_count` instead of silently accepting a constraint that no point can satisfy.
 - `NChooseKConstraint` validation explains the supported continuous input bounds and when to set `allow_zero=True`.

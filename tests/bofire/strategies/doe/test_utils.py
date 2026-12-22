@@ -1006,9 +1006,9 @@ def test_formula_str_to_fully_continuous():
 
     # Assert the expected formula explicitly
     expected_formula = "1 + aux_color_red + aux_color_blue + aux_material_plastic + temperature + pressure + color_intensity + aux_color_red:aux_material_plastic + aux_color_blue:aux_material_plastic"
-    assert (
-        str(continuous_formula) == expected_formula
-    ), f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    assert str(continuous_formula) == expected_formula, (
+        f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    )
 
     custom_formula = "color + temperature + pressure + color_intensity"
     continuous_formula = formula_str_to_fully_continuous(
@@ -1018,9 +1018,9 @@ def test_formula_str_to_fully_continuous():
     expected_formula = (
         "1 + aux_color_red + aux_color_blue + temperature + pressure + color_intensity"
     )
-    assert (
-        str(continuous_formula) == expected_formula
-    ), f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    assert str(continuous_formula) == expected_formula, (
+        f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    )
 
     custom_formula = "material + temperature + pressure"
     continuous_formula = formula_str_to_fully_continuous(
@@ -1028,9 +1028,9 @@ def test_formula_str_to_fully_continuous():
         inputs=inputs,
     )
     expected_formula = "1 + aux_material_plastic + temperature + pressure"
-    assert (
-        str(continuous_formula) == expected_formula
-    ), f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    assert str(continuous_formula) == expected_formula, (
+        f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    )
 
     custom_formula = "temperature:material + color_intensity + pressure:color"
 
@@ -1039,9 +1039,9 @@ def test_formula_str_to_fully_continuous():
         inputs=inputs,
     )
     expected_formula = "1 + color_intensity + temperature:aux_material_plastic + pressure:aux_color_red + pressure:aux_color_blue"
-    assert (
-        str(continuous_formula) == expected_formula
-    ), f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    assert str(continuous_formula) == expected_formula, (
+        f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    )
 
     custom_formula = "1 + color + material + temperature + pressure + color:material + temperature:material + pressure:color + color_intensity"
     continuous_formula = formula_str_to_fully_continuous(
@@ -1049,9 +1049,9 @@ def test_formula_str_to_fully_continuous():
         inputs=inputs,
     )
     expected_formula = "1 + aux_color_red + aux_color_blue + aux_material_plastic + temperature + pressure + color_intensity + aux_color_red:aux_material_plastic + aux_color_blue:aux_material_plastic + temperature:aux_material_plastic + pressure:aux_color_red + pressure:aux_color_blue"
-    assert (
-        str(continuous_formula) == expected_formula
-    ), f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    assert str(continuous_formula) == expected_formula, (
+        f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    )
 
 
 def test_formula_str_does_not_match_discrete_levels_emmits_warning():
@@ -1159,9 +1159,9 @@ def test_formula_str_to_fully_continuous_only_categoricals():
         + " + aux_color_red:aux_material_plastic + aux_color_blue:aux_material_plastic"
         + " + aux_material_plastic:aux_material_shape_circle"
     )
-    assert (
-        str(continuous_formula) == expected_formula
-    ), f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    assert str(continuous_formula) == expected_formula, (
+        f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    )
 
     custom_formula = "material:color + material_shape"
     continuous_formula = formula_str_to_fully_continuous(
@@ -1169,9 +1169,9 @@ def test_formula_str_to_fully_continuous_only_categoricals():
         inputs=inputs,
     )
     expected_formula = "1 + aux_material_shape_circle + aux_material_plastic:aux_color_red + aux_material_plastic:aux_color_blue"
-    assert (
-        str(continuous_formula) == expected_formula
-    ), f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    assert str(continuous_formula) == expected_formula, (
+        f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    )
 
 
 def only_continuous_inputs_formula_str_to_fully_continuous():
@@ -1204,9 +1204,9 @@ def only_continuous_inputs_formula_str_to_fully_continuous():
 
     # Assert the expected formula explicitly
     expected_formula = "1 + length + width + height + length:height"
-    assert (
-        str(continuous_formula) == expected_formula
-    ), f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    assert str(continuous_formula) == expected_formula, (
+        f"Expected: {expected_formula}\nGot: {continuous_formula}"
+    )
 
 
 def _inactive_sets(domain, n_experiments=200, seed=0):

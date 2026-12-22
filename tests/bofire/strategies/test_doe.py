@@ -617,9 +617,9 @@ def test_discrete_and_categorical_doe_w_constraints_num_of_experiments():
 
         strategy = DoEStrategy(data_model=data_model)
         n_exp = strategy.get_required_number_of_experiments()
-        assert (
-            n_exp == excepted_num_candidates[model_type]
-        ), f"Expected {excepted_num_candidates[model_type]} candidates for {model_type}, got {n_exp}"
+        assert n_exp == excepted_num_candidates[model_type], (
+            f"Expected {excepted_num_candidates[model_type]} candidates for {model_type}, got {n_exp}"
+        )
         candidates = strategy.ask(candidate_count=n_exp, raise_validation_error=True)
         assert candidates.shape == (
             n_exp,
@@ -676,9 +676,9 @@ def test_discrete_and_categorical_doe_w_constraints_num_of_experiments():
 
         strategy = DoEStrategy(data_model=data_model)
         n_exp = strategy.get_required_number_of_experiments()
-        assert (
-            n_exp == excepted_num_candidates[model_type]
-        ), f"Expected {excepted_num_candidates[model_type]} candidates, got {n_exp}"
+        assert n_exp == excepted_num_candidates[model_type], (
+            f"Expected {excepted_num_candidates[model_type]} candidates, got {n_exp}"
+        )
         candidates = strategy.ask(candidate_count=n_exp, raise_validation_error=True)
         assert candidates.shape == (
             n_exp,
@@ -1046,9 +1046,9 @@ def test_get_additional_experiments_needed():
     formula = get_formula_from_string(
         strategy._data_model.criterion.formula, inputs=strategy.domain.inputs
     )
-    assert rank_full_doe == len(
-        formula
-    ), f"Expected DoE to have rank {len(formula)}, but got {rank_full_doe}"
+    assert rank_full_doe == len(formula), (
+        f"Expected DoE to have rank {len(formula)}, but got {rank_full_doe}"
+    )
 
     # Test 4: SpaceFilling criterion should return None
     data_model_sf = data_models.DoEStrategy(
@@ -1226,9 +1226,9 @@ def test_nchoosek_nonzero_lower_bounds():
             # each value is either ~0 (inactive) or within [lb, ub] (active)
             is_zero = abs(val) < 1e-6
             is_in_bounds = lb - 1e-4 <= val <= ub + 1e-4
-            assert (
-                is_zero or is_in_bounds
-            ), f"Value {val} is neither zero nor in [{lb}, {ub}]"
+            assert is_zero or is_in_bounds, (
+                f"Value {val} is neither zero nor in [{lb}, {ub}]"
+            )
 
 
 def test_nchoosek_none_valid():
@@ -1328,9 +1328,9 @@ def test_nchoosek_overlapping_formulation():
     #   {h2o}              → water fills and expands
     #   {oil, compound}    → oil as filler, compound as expander
     expected_named = {frozenset(["h2o"]), frozenset(["oil", "compound"])}
-    assert (
-        observed_named_patterns == expected_named
-    ), f"Expected patterns {expected_named}, got {observed_named_patterns}"
+    assert observed_named_patterns == expected_named, (
+        f"Expected patterns {expected_named}, got {observed_named_patterns}"
+    )
 
     # --- Verify the optimizer produces a valid design ---
     data_model = data_models.DoEStrategy(
@@ -1346,9 +1346,9 @@ def test_nchoosek_overlapping_formulation():
         # Either water-only (1 active) or oil+compound (2 active)
         is_water = abs(oil) < 1e-6 and abs(compound) < 1e-6
         is_oil_compound = abs(h2o) < 1e-6
-        assert (
-            is_water or is_oil_compound
-        ), f"Invalid pattern: h2o={h2o:.4f}, oil={oil:.4f}, compound={compound:.4f}"
+        assert is_water or is_oil_compound, (
+            f"Invalid pattern: h2o={h2o:.4f}, oil={oil:.4f}, compound={compound:.4f}"
+        )
 
     # --- Example 2: max_count > 1 on an overlapping constraint ---
     #
@@ -1414,9 +1414,9 @@ def test_nchoosek_overlapping_formulation():
         frozenset(["alcohol", "surfactant"]),
         frozenset(["water", "alcohol"]),
     }
-    assert (
-        observed2 == expected2
-    ), f"max_count>1 example: expected {expected2}, got {observed2}"
+    assert observed2 == expected2, (
+        f"max_count>1 example: expected {expected2}, got {observed2}"
+    )
 
     # Verify optimizer design respects per-constraint limits
     data_model2 = data_models.DoEStrategy(

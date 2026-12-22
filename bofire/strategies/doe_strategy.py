@@ -35,6 +35,8 @@ class DoEStrategy(Strategy):
 
     """
 
+    _data_model: data_models.DoEStrategy
+
     def __init__(
         self,
         data_model: data_models.DoEStrategy,

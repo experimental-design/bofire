@@ -79,7 +79,7 @@ def _rewrap_union(types: Tuple[Type, ...], discriminator: Optional[str]):
 def _set_field_annotation(model_cls: type, field_name: str, annotation) -> None:
     """Write *annotation* to both ``__annotations__`` and ``model_fields[...]``."""
     model_cls.__annotations__[field_name] = annotation
-    model_cls.model_fields[  # ty: ignore[unresolved-attribute]
+    model_cls.model_fields[  # ty: ignore[missing-attribute]
         field_name
     ].annotation = annotation
 
@@ -92,7 +92,7 @@ def patch_field(model_cls: type, field_name: str, new_union: type) -> None:
     - ``Optional[Union[A, B, ...]]`` — wrapped as ``Optional[new_union]``
     - ``Sequence[Union[A, B, ...]]`` — wrapped as ``Sequence[new_union]``
     """
-    old = model_cls.model_fields[  # ty: ignore[unresolved-attribute]
+    old = model_cls.model_fields[  # ty: ignore[missing-attribute]
         field_name
     ].annotation
     old_unwrapped, _ = unwrap_annotated(old)
@@ -120,7 +120,7 @@ def append_to_union_field(model_cls: type, field_name: str, new_type: type) -> N
     discriminator=...)]``) and appends *new_type* to the inner union,
     preserving the discriminator tag if present.
     """
-    old = model_cls.model_fields[  # ty: ignore[unresolved-attribute]
+    old = model_cls.model_fields[  # ty: ignore[missing-attribute]
         field_name
     ].annotation
     origin = typing.get_origin(old)

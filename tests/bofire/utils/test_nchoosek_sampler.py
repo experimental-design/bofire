@@ -35,9 +35,9 @@ def test_sample_valid_nchoosek_features_uniform_over_subsets():
     expected = n_samples / 25
     for subset, count in counts.items():
         rel = abs(count - expected) / expected
-        assert (
-            rel < 0.20
-        ), f"Subset {subset} count {count} too far from expected {expected:.0f}"
+        assert rel < 0.20, (
+            f"Subset {subset} count {count} too far from expected {expected:.0f}"
+        )
 
 
 def test_sample_valid_nchoosek_features_none_also_valid():
