@@ -1703,3 +1703,32 @@ def test_nchoosek_positive_lower_bound_mixture():
     candidates = strategy.ask(candidate_count=8)
     domain.validate_candidates(candidates, only_inputs=True, tol=1e-5)
     assert ((candidates[keys] > 1e-5).sum(axis=1) == 3).all()
+
+
+@pytest.mark.parametrize("n_experiments", [5, 6, 8])
+def test_doe_mixture_public_ask(n_experiments):
+    """strategy.ask(n_experiments) must return the requested valid rows.
+
+    Requests of 5, 6, and 8 are below, equal to, and above the six feasible
+    pair patterns; eight experiments therefore require pattern reuse.
+    """
+    keys = [f"x{i}" for i in range(4)]
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 0.6)) for k in keys],
+        constraints=[
+            NChooseKConstraint(
+                features=keys, min_count=0, max_count=2, none_also_valid=False
+            ),
+            LinearEqualityConstraint(features=keys, coefficients=[1] * 4, rhs=1),
+        ],
+    )
+    strategy = DoEStrategy(
+        data_model=data_models.DoEStrategy(
+            domain=domain, criterion=SpaceFillingCriterion(), seed=42
+        )
+    )
+    before = domain.model_dump()
+    candidates = strategy.ask(n_experiments)
+    assert len(candidates) == n_experiments
+    domain.validate_candidates(candidates, only_inputs=True, tol=1e-4)
+    assert domain.model_dump() == before

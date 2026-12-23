@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from scipy.optimize import OptimizeResult
 
 from bofire.data_models.constraints.api import (
     LinearEqualityConstraint,
@@ -11,6 +12,7 @@ from bofire.data_models.features.api import (
     ContinuousInput,
     DiscreteInput,
 )
+from bofire.utils import linear_feasibility
 from bofire.utils.linear_feasibility import (
     is_linearly_feasible,
     is_linearly_feasible_system,
@@ -144,3 +146,41 @@ def test_is_linearly_feasible_system_without_rows():
     assert is_linearly_feasible_system(
         empty, np.zeros(0), empty, np.zeros(0), np.array([[0.0, 1.0], [0.0, 1.0]])
     )
+
+
+@pytest.mark.parametrize(
+    "constraint_type", [LinearEqualityConstraint, LinearInequalityConstraint]
+)
+def test_is_linearly_feasible_signed_coefficients(constraint_type):
+    """For a - 2 b = -1 (or <= -1), b = 0 needs a = -1, outside its bounds."""
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key="a", bounds=(0, 0.4)),
+            ContinuousInput(key="b", bounds=(0, 0.6)),
+        ],
+        constraints=[
+            constraint_type(features=["b", "a"], coefficients=[-2, 1], rhs=-1)
+        ],
+    )
+    assert is_linearly_feasible(domain, ["a"])
+    assert not is_linearly_feasible(domain, ["b"])
+
+
+def test_is_linearly_feasible_raises_on_solver_failure(monkeypatch):
+    """A numerical failure of the linear program is not read as infeasibility."""
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b"]],
+        constraints=[
+            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1),
+            LinearInequalityConstraint(
+                features=["a", "b"], coefficients=[-1, -1], rhs=0
+            ),
+        ],
+    )
+
+    def failed_lp(*args, **kwargs):
+        return OptimizeResult(success=False, status=4, message="numerical failure")
+
+    monkeypatch.setattr(linear_feasibility.opt, "linprog", failed_lp)
+    with pytest.raises(RuntimeError, match="numerical failure"):
+        is_linearly_feasible(domain)

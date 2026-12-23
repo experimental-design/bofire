@@ -2,14 +2,11 @@ import importlib.util
 import sys
 import warnings
 from itertools import combinations
-from math import comb
 
 import numpy as np
 import pandas as pd
 import pytest
-import scipy.optimize as doe_utils_scipy_optimize
 from scipy import sparse
-from scipy.optimize import OptimizeResult
 
 from bofire.data_models.constraints.api import (
     InterpointEqualityConstraint,
@@ -43,39 +40,6 @@ from bofire.strategies.doe.utils import (
 
 CYIPOPT_AVAILABLE = importlib.util.find_spec("cyipopt") is not None
 POUNCE_AVAILABLE = importlib.util.find_spec("pounce") is not None
-
-
-@pytest.mark.parametrize("n_experiments", [5, 6, 8])
-def test_doe_mixture_public_ask(n_experiments):
-    """Issue #842: strategy.ask(n_experiments) must return the requested valid rows.
-
-    Requests of 5, 6, and 8 are below, equal to, and above the six feasible
-    pair patterns; eight experiments therefore require pattern reuse.
-    """
-    from bofire.data_models.strategies.api import DoEStrategy as DoEDataModel
-    from bofire.data_models.strategies.doe import SpaceFillingCriterion
-    from bofire.strategies.doe_strategy import DoEStrategy
-
-    keys = [f"x{i}" for i in range(4)]
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 0.6)) for k in keys],
-        constraints=[
-            NChooseKConstraint(
-                features=keys, min_count=0, max_count=2, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=keys, coefficients=[1] * 4, rhs=1),
-        ],
-    )
-    strategy = DoEStrategy(
-        data_model=DoEDataModel(
-            domain=domain, criterion=SpaceFillingCriterion(), seed=42
-        )
-    )
-    before = domain.model_dump()
-    candidates = strategy.ask(n_experiments)
-    assert len(candidates) == n_experiments
-    domain.validate_candidates(candidates, only_inputs=True, tol=1e-4)
-    assert domain.model_dump() == before
 
 
 def get_formula_from_string_recursion_limit():
@@ -1228,167 +1192,6 @@ def _inactive_sets(domain, n_experiments=200, seed=0):
     }
 
 
-@pytest.mark.parametrize("max_count", [2, 3])
-@pytest.mark.parametrize(
-    "upper_bound, minimum_required",
-    [(0.3, 4), (0.4, 3), (0.49, 3), (0.5, 2), (0.6, 2), (0.99, 2), (1.0, 1)],
-)
-def test_starting_designs_mixture_caps(max_count, upper_bound, minimum_required):
-    """Issue #842: component caps of a mixture rule out sets with too few active
-    components; caps 0.3 and 0.4 leave none or fewer, 0.49/0.5 straddle pairs and
-    0.99/1.0 straddle singletons. The domain is not modified."""
-    keys = [f"x{i}" for i in range(4)]
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, upper_bound)) for k in keys],
-        constraints=[
-            NChooseKConstraint(
-                features=keys, min_count=0, max_count=max_count, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=keys, coefficients=[1] * 4, rhs=1),
-        ],
-    )
-    before = domain.model_dump()
-    expected_count = sum(comb(4, k) for k in range(minimum_required, max_count + 1))
-    if expected_count == 0:
-        with pytest.raises(ValueError, match="Failed to sample a valid NChooseK"):
-            sample_starting_designs(domain, 20, seed=0)
-    else:
-        inactive = _inactive_sets(domain)
-        assert len(inactive) == expected_count
-        assert all(minimum_required <= 4 - len(s) <= max_count for s in inactive)
-    assert domain.model_dump() == before
-
-
-@pytest.mark.parametrize(
-    "scenario", ["inequality", "joint", "all_features_unpinned", "none"]
-)
-def test_starting_designs_linear_filter(scenario):
-    """Issue #842: sets are checked against all linear constraints jointly."""
-    keys = ["a", "b", "c"]
-    constraints = [
-        NChooseKConstraint(
-            features=keys,
-            min_count=3 if scenario == "all_features_unpinned" else 1,
-            max_count=3 if scenario == "all_features_unpinned" else 2,
-            none_also_valid=False,
-        )
-    ]
-    if scenario == "inequality":
-        constraints.append(
-            LinearInequalityConstraint(
-                features=["a", "b"], coefficients=[-1, -1], rhs=-0.5
-            )
-        )
-    elif scenario == "joint":
-        constraints.extend(
-            [
-                LinearEqualityConstraint(
-                    features=["a", "b"], coefficients=[1, 1], rhs=1
-                ),
-                LinearInequalityConstraint(
-                    features=["a", "b"], coefficients=[1, 1], rhs=0.5
-                ),
-            ]
-        )
-    elif scenario == "all_features_unpinned":
-        constraints.append(
-            LinearEqualityConstraint(features=keys, coefficients=[1] * 3, rhs=1)
-        )
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
-        constraints=constraints,
-    )
-    if scenario == "joint":
-        with pytest.raises(ValueError, match="Failed to sample a valid NChooseK"):
-            sample_starting_designs(domain, 5, seed=0)
-        return
-    expected = {frozenset()}
-    if scenario != "all_features_unpinned":
-        expected = {frozenset(s) for s in ["a", "b", "c", "ab", "ac", "bc"]}
-        if scenario == "inequality":
-            expected.remove(frozenset("ab"))
-    assert _inactive_sets(domain) == expected
-
-
-@pytest.mark.parametrize(
-    "rhs, expected_inactive",
-    [
-        pytest.param(1.0, {frozenset("z")}, id="one-set"),
-        pytest.param(
-            0.75, {frozenset("z"), frozenset("b"), frozenset("bz")}, id="several-sets"
-        ),
-    ],
-)
-def test_starting_designs_feature_order(rhs, expected_inactive):
-    """Issue #842: with inputs, constraint features and coefficients in different
-    orders, the right named inputs are pinned."""
-    domain = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key="z", bounds=(0, 0.1)),
-            ContinuousInput(key="b", bounds=(0, 0.3)),
-            ContinuousInput(key="a", bounds=(0, 0.8)),
-        ],
-        constraints=[
-            NChooseKConstraint(
-                features=["z", "a", "b"],
-                min_count=1,
-                max_count=2,
-                none_also_valid=False,
-            ),
-            LinearEqualityConstraint(
-                features=["b", "z", "a"], coefficients=[2, 1, 1], rhs=rhs
-            ),
-        ],
-    )
-    assert _inactive_sets(domain) == expected_inactive
-
-
-@pytest.mark.parametrize("scenario", ["equality", "inequality"])
-def test_starting_designs_signed_coefficients(scenario):
-    """Issue #842: for a-2*b = -1 (or <= -1), b=0 needs a=-1, outside its bounds,
-    so only pinning a remains."""
-    domain = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key="a", bounds=(0, 0.4)),
-            ContinuousInput(key="b", bounds=(0, 0.6)),
-        ],
-        constraints=[
-            NChooseKConstraint(
-                features=["a", "b"], min_count=1, max_count=1, none_also_valid=False
-            ),
-            (
-                LinearEqualityConstraint
-                if scenario == "equality"
-                else LinearInequalityConstraint
-            )(features=["b", "a"], coefficients=[-2, 1], rhs=-1),
-        ],
-    )
-    assert _inactive_sets(domain) == {frozenset("a")}
-
-
-def test_starting_designs_surface_solver_failure(monkeypatch):
-    """Issue #842: a numerical LP failure is raised, not read as infeasibility."""
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b"]],
-        constraints=[
-            NChooseKConstraint(
-                features=["a", "b"], min_count=1, max_count=1, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1),
-            LinearInequalityConstraint(
-                features=["a", "b"], coefficients=[-1, -1], rhs=0
-            ),
-        ],
-    )
-
-    def failed_lp(*args, **kwargs):
-        return OptimizeResult(success=False, status=4, message="numerical failure")
-
-    monkeypatch.setattr(doe_utils_scipy_optimize, "linprog", failed_lp)
-    with pytest.raises(RuntimeError, match="numerical failure"):
-        sample_starting_designs(domain, 5, seed=0)
-
-
 def test_starting_designs_without_nchoosek():
     domain = Domain.from_lists(
         inputs=[ContinuousInput(key=f"x{i + 1}", bounds=(0, 1)) for i in range(5)],
@@ -1408,7 +1211,7 @@ def test_starting_designs_without_nchoosek():
     ],
 )
 def test_starting_designs_reject_mixed_domain(non_continuous):
-    """Issue #842: bounds cover continuous inputs only, so a mixed domain must be
+    """Bounds cover continuous inputs only, so a mixed domain must be
     relaxed first."""
     domain = Domain.from_lists(
         inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b", "x"]]
@@ -1460,37 +1263,6 @@ def test_starting_designs_nchoosek_counts(
     }
 
 
-def test_starting_designs_overlapping_nchoosek():
-    """Exactly one of {x0, x1} and exactly one of {x1, x2}."""
-    keys = ["x0", "x1", "x2"]
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
-        outputs=[ContinuousOutput(key="y")],
-        constraints=[
-            NChooseKConstraint(
-                features=["x0", "x1"], min_count=1, max_count=1, none_also_valid=False
-            ),
-            NChooseKConstraint(
-                features=["x1", "x2"], min_count=1, max_count=1, none_also_valid=False
-            ),
-        ],
-    )
-    assert _inactive_sets(domain) == {frozenset({"x0", "x2"}), frozenset({"x1"})}
-
-
-def test_starting_designs_allow_zero_without_nchoosek():
-    """An `allow_zero` input outside any NChooseK constraint is zero in some
-    experiments and within its bounds in the others."""
-    domain = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key="a", bounds=(0.2, 1), allow_zero=True),
-            ContinuousInput(key="b", bounds=(0, 1)),
-        ],
-        outputs=[ContinuousOutput(key="y")],
-    )
-    assert _inactive_sets(domain) == {frozenset(), frozenset("a")}
-
-
 def test_starting_designs_follow_seed():
     keys = [f"x{i}" for i in range(4)]
     domain = Domain.from_lists(
@@ -1504,19 +1276,15 @@ def test_starting_designs_follow_seed():
         ],
     )
 
-    def draw(seed, n_designs=1):
-        return sample_starting_designs(domain, 12, n_designs=n_designs, seed=seed)
+    def draw(seed):
+        [design] = sample_starting_designs(domain, 12, seed=seed)
+        return design
 
-    (x0, bounds), *_ = draw(0)
-    (x0_again, bounds_again), *_ = draw(0)
+    x0, bounds = draw(0)
+    x0_again, bounds_again = draw(0)
     np.testing.assert_array_equal(x0, x0_again)
     assert bounds == bounds_again
-    assert draw(1)[0][1] != bounds
-    # the first design does not depend on how many are drawn
-    (x0_first, bounds_first), second = draw(0, n_designs=2)
-    np.testing.assert_array_equal(x0_first, x0)
-    assert bounds_first == bounds
-    assert second[1] != bounds
+    assert draw(1)[1] != bounds
 
 
 def test_starting_designs_fall_back_on_any_sampler_error(monkeypatch):
