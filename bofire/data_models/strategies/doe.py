@@ -195,8 +195,7 @@ class DoEStrategy(Strategy):
     """Generates a design of experiments that optimizes `criterion` within the
     domain's bounds and constraints. Categorical and discrete inputs are first
     relaxed to continuous ones and afterwards projected onto allowed values.
-    NChooseK constraints and inputs with `allow_zero` are supported: which inputs
-    are zero is drawn per experiment before the solve and kept fixed during it.
+    NChooseK constraints and inputs with `allow_zero` are supported.
     Candidates set on the strategy are kept fixed and count towards the
     criterion. The result is the best of `n_restarts` local optima from random
     starts, so designs differ between seeds.

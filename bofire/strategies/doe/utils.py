@@ -628,9 +628,10 @@ def sample_starting_designs(
     """Draws random starting designs and the bounds they are solved within.
 
     Every experiment gets a set of active features drawn uniformly from those
-    that satisfy the NChooseK constraints and the `allow_zero` inputs, without
-    repeating a set within a design before all have been used: its inactive
-    zeroable inputs get the bounds `(0, 0)`, its active ones keep their bounds.
+    that satisfy the NChooseK constraints and the `allow_zero` inputs, avoiding
+    repeats within a design as `ActiveSetSampler.sample(distinct=True)` does: its
+    inactive zeroable inputs get the bounds `(0, 0)`, its active ones keep their
+    bounds.
     Its starting point satisfies these bounds and, where possible, the linear and
     nonlinear constraints. Each design is drawn from its own seed derived from
     `seed`, so the first design does not depend on `n_designs`.

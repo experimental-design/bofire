@@ -1285,6 +1285,11 @@ def test_starting_designs_follow_seed():
     np.testing.assert_array_equal(x0, x0_again)
     assert bounds == bounds_again
     assert draw(1)[1] != bounds
+    # every design is drawn anew, and the first does not depend on their number
+    designs = sample_starting_designs(domain, 12, n_designs=3, seed=0)
+    assert len({tuple(b) for _, b in designs}) == 3
+    np.testing.assert_array_equal(designs[0][0], x0)
+    assert designs[0][1] == bounds
 
 
 def test_starting_designs_fall_back_on_any_sampler_error(monkeypatch):

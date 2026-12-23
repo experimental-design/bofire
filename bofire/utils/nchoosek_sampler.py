@@ -262,7 +262,8 @@ class ActiveSetSampler:
             distinct: Whether to avoid repeating a set before all have been
                 drawn. Each set is then drawn uniformly from those not drawn yet;
                 once `max_iters` attempts find no new one, all sets are available
-                again.
+                again. With very many sets, one may therefore repeat before all
+                have been drawn.
 
         Returns:
             `n` sorted tuples of active feature keys.

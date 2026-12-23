@@ -33,6 +33,9 @@ class DoEStrategy(Strategy):
     experiments for a given domain.
     The experiments are generated via minimization of a user defined optimality criterion.
 
+    For NChooseK constraints and `allow_zero` inputs, which inputs are zero is
+    drawn per experiment before the solve and kept fixed during it. Every restart
+    draws anew.
     """
 
     _data_model: data_models.DoEStrategy
