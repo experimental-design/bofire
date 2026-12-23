@@ -12,6 +12,7 @@ from bofire.data_models.features.api import (
 )
 from bofire.data_models.features.descriptors import Descriptors
 from bofire.data_models.surrogates.api import SingleTaskGPSurrogate
+from bofire.surrogates.diagnostics import CvResults
 
 
 @pytest.mark.parametrize("folds", [5, 3, 10, -1])
@@ -297,6 +298,65 @@ def test_model_cross_validate_random_state(folds):
 
     for cvresult1, cvresult2 in zip(test_cv_1_2.results, test_cv_2_2.results):
         assert not all(list(cvresult1.observed.index == cvresult2.observed.index))
+
+
+def test_model_cross_validate_repeated_runs_are_randomized():
+    inputs = Inputs(
+        features=[
+            ContinuousInput(
+                key=f"x_{i + 1}",
+                bounds=(-4, 4),
+            )
+            for i in range(2)
+        ],
+    )
+    outputs = Outputs(features=[ContinuousOutput(key="y")])
+    experiments = inputs.sample(n=100)
+    experiments.eval(
+        "y=((x_1**2 + x_2 - 11)**2+(x_1 + x_2**2 -7)**2)",
+        inplace=True,
+        engine="python",
+    )
+    experiments["valid_y"] = 1
+    experiments = experiments.sample(10)
+    model = surrogates.map(
+        SingleTaskGPSurrogate(inputs=inputs, outputs=outputs),
+    )
+
+    train_cv, test_cv, _ = model.cross_validate(
+        experiments,
+        folds=5,
+        n_runs=2,
+        random_state=1,
+    )
+
+    assert isinstance(train_cv, CvResults)
+    assert isinstance(test_cv, CvResults)
+    assert len(train_cv) == 10
+    assert len(test_cv) == 10
+    first_run = [tuple(result.observed.index) for result in test_cv.results[:5]]
+    second_run = [tuple(result.observed.index) for result in test_cv.results[5:]]
+    assert first_run != second_run
+
+
+@pytest.mark.parametrize("n_runs", [0, -1])
+def test_model_cross_validate_invalid_n_runs(n_runs):
+    inputs = Inputs(
+        features=[
+            ContinuousInput(key="x_1", bounds=(-4, 4)),
+            ContinuousInput(key="x_2", bounds=(-4, 4)),
+        ],
+    )
+    outputs = Outputs(features=[ContinuousOutput(key="y")])
+    experiments = inputs.sample(n=10)
+    experiments["y"] = 1.0
+    experiments["valid_y"] = 1
+    model = surrogates.map(
+        SingleTaskGPSurrogate(inputs=inputs, outputs=outputs),
+    )
+
+    with pytest.raises(ValueError, match="n_runs must be at least 1"):
+        model.cross_validate(experiments, folds=5, n_runs=n_runs)
 
 
 # Include test for CategoricalOutput when fully implemented

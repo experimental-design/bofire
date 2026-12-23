@@ -95,6 +95,7 @@ class TrainableSurrogate(ABC):
         include_labcodes: bool = False,
         aggregate: bool = False,
         aggregate_prec: int = 3,
+        n_runs: int = 1,
         random_state: Optional[int] = None,
         stratified_feature: Optional[str] = None,
         group_split_column: Optional[str] = None,
@@ -124,6 +125,7 @@ class TrainableSurrogate(ABC):
                 later analysis. Defaults to False.
             aggregate (bool, optional): If true, duplicate experiments are aggregated before the CV split. Defaults to False. When group_split_column is provided, aggregation is disabled.
             aggregate_prec (int, optional): The precision for rounding up when aggregating. Defaults to 3.
+            n_runs (int, optional): If greater than 1, the cross validation is repeated multiple times with different random seeds to obtain more robust estimates. Defaults to 1.
             random_state (int, optional): Controls the randomness of the indices in the train and test sets of each fold.
                 Defaults to None.
             stratified_feature (str, optional): The feature name to preserve the percentage of samples for each class in
@@ -144,6 +146,25 @@ class TrainableSurrogate(ABC):
                 second CvResults object the test data, dictionary object holds the return values of the applied hooks.
 
         """
+        if n_runs < 1:
+            raise ValueError("n_runs must be at least 1.")
+
+        if n_runs > 1:
+            return self._cross_validate_multiple_runs(
+                experiments=experiments,
+                folds=folds,
+                include_X=include_X,
+                include_labcodes=include_labcodes,
+                aggregate=aggregate,
+                aggregate_prec=aggregate_prec,
+                n_runs=n_runs,
+                random_state=random_state,
+                stratified_feature=stratified_feature,
+                group_split_column=group_split_column,
+                hooks=hooks,
+                hook_kwargs=hook_kwargs,
+            )
+
         if include_labcodes and "labcode" not in experiments.columns:
             raise ValueError("No labcodes available for the provided experiments.")
 
@@ -291,6 +312,54 @@ class TrainableSurrogate(ABC):
                         **hook_kwargs.get(hookname, {}),
                     ),
                 )
+        return (
+            CvResults(results=train_results),
+            CvResults(results=test_results),
+            hook_results,
+        )
+
+    def _cross_validate_multiple_runs(
+        self,
+        experiments: pd.DataFrame,
+        folds: int,
+        include_X: bool,
+        include_labcodes: bool,
+        aggregate: bool,
+        aggregate_prec: int,
+        n_runs: int,
+        random_state: Optional[int],
+        stratified_feature: Optional[str],
+        group_split_column: Optional[str],
+        hooks: Optional[Dict[str, Callable]],
+        hook_kwargs: Optional[Dict[str, Dict[str, Any]]],
+    ) -> Tuple[CvResults, CvResults, Dict[str, List[Any]]]:
+        """Run repeated cross-validation and flatten results across runs."""
+        if folds == -1 or folds == len(experiments):
+            warnings.warn(
+                "n_runs > 1 has no benefit when LOOCV is performed (folds is currently set to -1 or equal to the number of experiments).",
+            )
+        train_results = []
+        test_results = []
+        hook_results = {key: [] for key in (hooks or {}).keys()}
+        for run in range(n_runs):
+            run_train_results, run_test_results, run_hook_results = self.cross_validate(
+                experiments=experiments,
+                folds=folds,
+                include_X=include_X,
+                include_labcodes=include_labcodes,
+                aggregate=aggregate,
+                aggregate_prec=aggregate_prec,
+                n_runs=1,
+                random_state=(random_state + run) if random_state is not None else None,
+                stratified_feature=stratified_feature,
+                group_split_column=group_split_column,
+                hooks=hooks,
+                hook_kwargs=hook_kwargs,
+            )
+            train_results.extend(run_train_results.results)
+            test_results.extend(run_test_results.results)
+            for hookname, results in run_hook_results.items():
+                hook_results[hookname].extend(results)
         return (
             CvResults(results=train_results),
             CvResults(results=test_results),
