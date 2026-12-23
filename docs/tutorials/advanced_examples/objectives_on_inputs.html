@@ -79,9 +79,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../../../site_libs/quarto-html/quarto-syntax-highlighting-b22cc5e3947e191bc3cd7ec0d5a99010.css" rel="stylesheet" class="quarto-color-scheme-extra" id="quarto-text-highlighting-styles">
 <script src="../../../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../../../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../../../site_libs/bootstrap/bootstrap-5dca5254bd9d586b366dc5134a1154f2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-dark-c9e04c95bfa4b39f81f70b7b6e17067b.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="light">
-<link href="../../../site_libs/bootstrap/bootstrap-5dca5254bd9d586b366dc5134a1154f2.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
+<link href="../../../site_libs/bootstrap/bootstrap-9eca6b192525a3c7cb0de9257e1c97f1.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme" id="quarto-bootstrap" data-mode="light">
+<link href="../../../site_libs/bootstrap/bootstrap-dark-ff4b6ebd8092acbe710e63d708ad6455.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme quarto-color-alternate" id="quarto-bootstrap" data-mode="light">
+<link href="../../../site_libs/bootstrap/bootstrap-9eca6b192525a3c7cb0de9257e1c97f1.min.css" rel="stylesheet" append-hash="true" class="quarto-color-scheme-extra" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -763,7 +763,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>This notebook demonstrates how to put objectives on input features or a combination of input features. Possible usecases are favoring lower or higher amounts of an ingredient or to take into account a known (linear) cost function. In case of categorical inputs it can be used to penalize the optimizer for choosing specific categories.</p>
 <section id="imports" class="level2">
 <h2 class="anchored" data-anchor-id="imports">Imports</h2>
-<div id="094c8a4e" class="cell" data-execution_count="1">
+<div id="aebc2734" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> numpy <span class="im">as</span> np</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> bofire.strategies.api <span class="im">as</span> strategies</span>
@@ -788,7 +788,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <section id="setup-an-example" class="level2">
 <h2 class="anchored" data-anchor-id="setup-an-example">Setup an Example</h2>
 <p>We use Himmelblau as example with an additional objective on <code>x_2</code> which pushes it to be larger 3 during the optimization. In addition, we introduce a categorical feature called <code>x_cat</code> which is mapped by an <code>CategoricalDeterministicSurrogate</code> to a continuous output called <code>y_cat</code>.</p>
-<div id="f868c1e0" class="cell" data-execution_count="2">
+<div id="48a3371e" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>bench <span class="op">=</span> Himmelblau()</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>experiments <span class="op">=</span> bench.f(bench.domain.inputs.sample(<span class="dv">10</span>), return_complete<span class="op">=</span><span class="va">True</span>)</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a></span>
@@ -811,7 +811,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb2-20"><a href="#cb2-20" aria-hidden="true" tabindex="-1"></a>experiments[<span class="st">"x_cat"</span>] <span class="op">=</span> np.random.choice([<span class="st">"a"</span>, <span class="st">"b"</span>, <span class="st">"c"</span>], size<span class="op">=</span>experiments.shape[<span class="dv">0</span>])</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p>The <code>LinearDeterministicSurrogate</code> can be used to model that <code>y_x2 = x_2</code>.</p>
-<div id="ef0ca4ca" class="cell" data-execution_count="3">
+<div id="90db3b2d" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>surrogate_data <span class="op">=</span> LinearDeterministicSurrogate(</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>    inputs<span class="op">=</span>domain.inputs.get_by_keys([<span class="st">"x_2"</span>]),</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    outputs<span class="op">=</span>domain.outputs.get_by_keys([<span class="st">"y_x2"</span>]),</span>
@@ -839,52 +839,52 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>-0.553893</td>
+<td>-3.967990</td>
 <td>0.0</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
-<td>-1.199432</td>
+<td>-0.197083</td>
 <td>0.0</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
-<td>5.868536</td>
+<td>5.675570</td>
 <td>0.0</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">3</th>
-<td>5.150186</td>
+<td>3.713299</td>
 <td>0.0</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">4</th>
-<td>1.007468</td>
+<td>5.776018</td>
 <td>0.0</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">5</th>
-<td>-3.057230</td>
+<td>-2.666469</td>
 <td>0.0</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">6</th>
-<td>4.527876</td>
+<td>0.332513</td>
 <td>0.0</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">7</th>
-<td>0.497225</td>
+<td>-1.464016</td>
 <td>0.0</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">8</th>
-<td>0.086928</td>
+<td>1.100819</td>
 <td>0.0</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">9</th>
-<td>2.884803</td>
+<td>1.899683</td>
 <td>0.0</td>
 </tr>
 </tbody>
@@ -894,7 +894,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 <p>The <code>CategoricalDeterministicSurrogate</code> can be used to map categories to specific continuous values.</p>
-<div id="3f2e8832" class="cell" data-execution_count="4">
+<div id="a6818c17" class="cell" data-execution_count="4">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>categorical_surrogate_data <span class="op">=</span> CategoricalDeterministicSurrogate(</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    inputs<span class="op">=</span>domain.inputs.get_by_keys([<span class="st">"x_cat"</span>]),</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    outputs<span class="op">=</span>domain.outputs.get_by_keys([<span class="st">"y_cat"</span>]),</span>
@@ -930,103 +930,103 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>2.313759</td>
-<td>-0.553893</td>
-<td>57.624650</td>
+<td>0.626410</td>
+<td>-3.967990</td>
+<td>300.270489</td>
 <td>1</td>
-<td>-0.553893</td>
-<td>a</td>
-<td>1.0</td>
+<td>-3.967990</td>
+<td>c</td>
+<td>0.3</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
-<td>3.934501</td>
-<td>-1.199432</td>
-<td>13.410741</td>
+<td>-3.718283</td>
+<td>-0.197083</td>
+<td>120.959688</td>
 <td>1</td>
-<td>-1.199432</td>
-<td>a</td>
-<td>1.0</td>
+<td>-0.197083</td>
+<td>c</td>
+<td>0.3</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
-<td>5.137008</td>
-<td>5.868536</td>
-<td>1513.119468</td>
+<td>-4.650035</td>
+<td>5.675570</td>
+<td>688.435969</td>
 <td>1</td>
-<td>5.868536</td>
+<td>5.675570</td>
 <td>c</td>
 <td>0.3</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">3</th>
-<td>2.349446</td>
-<td>5.150186</td>
-<td>478.574840</td>
+<td>-1.838742</td>
+<td>3.713299</td>
+<td>39.755738</td>
 <td>1</td>
-<td>5.150186</td>
-<td>b</td>
-<td>0.2</td>
+<td>3.713299</td>
+<td>a</td>
+<td>1.0</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">4</th>
-<td>1.447385</td>
-<td>1.007468</td>
-<td>82.962241</td>
+<td>0.154098</td>
+<td>5.776018</td>
+<td>730.166288</td>
 <td>1</td>
-<td>1.007468</td>
+<td>5.776018</td>
 <td>a</td>
 <td>1.0</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">5</th>
-<td>5.311384</td>
-<td>-3.057230</td>
-<td>258.969175</td>
+<td>5.408214</td>
+<td>-2.666469</td>
+<td>273.259759</td>
 <td>1</td>
-<td>-3.057230</td>
-<td>a</td>
-<td>1.0</td>
+<td>-2.666469</td>
+<td>b</td>
+<td>0.2</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">6</th>
-<td>1.165096</td>
-<td>4.527876</td>
-<td>241.273777</td>
+<td>0.100625</td>
+<td>0.332513</td>
+<td>159.667288</td>
 <td>1</td>
-<td>4.527876</td>
+<td>0.332513</td>
 <td>a</td>
 <td>1.0</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">7</th>
-<td>-0.918542</td>
-<td>0.497225</td>
-<td>152.146335</td>
+<td>3.658100</td>
+<td>-1.464016</td>
+<td>2.278672</td>
 <td>1</td>
-<td>0.497225</td>
-<td>c</td>
-<td>0.3</td>
+<td>-1.464016</td>
+<td>b</td>
+<td>0.2</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">8</th>
-<td>3.636910</td>
-<td>0.086928</td>
-<td>16.614392</td>
+<td>3.823713</td>
+<td>1.100819</td>
+<td>26.152687</td>
 <td>1</td>
-<td>0.086928</td>
-<td>b</td>
-<td>0.2</td>
+<td>1.100819</td>
+<td>a</td>
+<td>1.0</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">9</th>
-<td>4.197782</td>
-<td>2.884803</td>
-<td>120.836374</td>
+<td>-2.764752</td>
+<td>1.899683</td>
+<td>40.017090</td>
 <td>1</td>
-<td>2.884803</td>
-<td>b</td>
-<td>0.2</td>
+<td>1.899683</td>
+<td>a</td>
+<td>1.0</td>
 </tr>
 </tbody>
 </table>
@@ -1035,7 +1035,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 </div>
 <p>Next we setup a <code>SoboStrategy</code> using the custom surrogates for outputs <code>y_x2</code> and <code>y_cat</code> and ask for a candidate. Note that the surrogate specs for output <code>y</code> is automatically generated and defaulted to be a <code>SingleTaskGPSurrogate</code>.</p>
-<div id="76ec5a5e" class="cell" data-execution_count="5">
+<div id="3cd76964" class="cell" data-execution_count="5">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb6"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>strategy_data <span class="op">=</span> SoboStrategy(</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    domain<span class="op">=</span>domain,</span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    scalarization<span class="op">=</span>WeightedScalarization(additive_features<span class="op">=</span>[<span class="st">"y"</span>, <span class="st">"y_cat"</span>]),</span>
@@ -1071,63 +1071,63 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tbody>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">0</th>
-<td>3.669315</td>
-<td>3.302496</td>
+<td>6.0</td>
+<td>3.226965</td>
 <td>a</td>
-<td>50.065093</td>
+<td>35.493579</td>
 <td>1.0</td>
-<td>3.302496</td>
-<td>147.096938</td>
+<td>3.226965</td>
+<td>105.978222</td>
 <td>0.0</td>
 <td>0.0</td>
-<td>-50.065093</td>
-<td>0.953689</td>
+<td>-35.493579</td>
+<td>0.906332</td>
 <td>1.0</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">1</th>
-<td>-4.465838</td>
-<td>3.467991</td>
-<td>c</td>
-<td>285.589922</td>
-<td>0.3</td>
-<td>3.467991</td>
-<td>390.598375</td>
+<td>-6.0</td>
+<td>3.276110</td>
+<td>a</td>
+<td>35.253301</td>
+<td>1.0</td>
+<td>3.276110</td>
+<td>81.900074</td>
 <td>0.0</td>
 <td>0.0</td>
-<td>-285.589922</td>
-<td>0.990805</td>
-<td>0.3</td>
+<td>-35.253301</td>
+<td>0.940537</td>
+<td>1.0</td>
 </tr>
 <tr class="odd">
 <th data-quarto-table-cell-role="th">2</th>
-<td>-6.000000</td>
-<td>3.490820</td>
+<td>6.0</td>
+<td>3.959998</td>
 <td>a</td>
-<td>497.160629</td>
+<td>93.992001</td>
 <td>1.0</td>
-<td>3.490820</td>
-<td>469.876925</td>
+<td>3.959998</td>
+<td>88.036445</td>
 <td>0.0</td>
 <td>0.0</td>
-<td>-497.160629</td>
-<td>0.992668</td>
+<td>-93.992001</td>
+<td>0.999932</td>
 <td>1.0</td>
 </tr>
 <tr class="even">
 <th data-quarto-table-cell-role="th">3</th>
-<td>-6.000000</td>
-<td>3.476740</td>
-<td>b</td>
-<td>527.136006</td>
-<td>0.2</td>
-<td>3.476740</td>
-<td>477.989667</td>
+<td>-6.0</td>
+<td>3.923313</td>
+<td>a</td>
+<td>73.829052</td>
+<td>1.0</td>
+<td>3.923313</td>
+<td>60.580120</td>
 <td>0.0</td>
 <td>0.0</td>
-<td>-527.136006</td>
-<td>0.991569</td>
-<td>0.2</td>
+<td>-73.829052</td>
+<td>0.999902</td>
+<td>1.0</td>
 </tr>
 </tbody>
 </table>
