@@ -24,7 +24,7 @@ def map_discrete_to_continuous(
     """
     Maps a discrete input to a constrained set of continuous inputs. Each discrete value is represented by a
     continuous variable between 0 and 1. As only one can be active at a time, the sum of all continuous variables
-    is constrained to be 1. The constraint is added to the domain as a NChooseKConstraint. The number of discrete
+    is constrained to be 1 by a LinearEqualityConstraint. The number of discrete
     values is the number of continuous variables.
     Args:
         inputs: A list of discrete inputs.
@@ -102,7 +102,7 @@ def map_categorical_to_continuous(
     """
     Maps a categorical input to a constrained set of continuous inputs. Each category is represented by a
     continuous variable between 0 and 1. As only one can be active at a time, the sum of all continuous variables
-    is constrained to be 1. The constraint is added to the domain as a NChooseKConstraint. The number of categories
+    is constrained to be 1 by a LinearEqualityConstraint. The number of categories
     is the number of continuous variables.
     Args:
         categorical_inputs: A list of categorical inputs.

@@ -1,13 +1,12 @@
 import importlib.util
 import sys
 import warnings
-from math import comb
+from itertools import combinations
 
 import numpy as np
 import pandas as pd
 import pytest
 from scipy import sparse
-from scipy.optimize import OptimizeResult
 
 from bofire.data_models.constraints.api import (
     InterpointEqualityConstraint,
@@ -28,7 +27,6 @@ from bofire.strategies.doe import utils as doe_utils
 from bofire.strategies.doe.objective import DOptimalityCriterion, get_objective_function
 from bofire.strategies.doe.utils import (
     ConstraintWrapper,
-    _build_nchoosek_combined_patterns,
     _minimize,
     _solve,
     constraints_as_scipy_constraints,
@@ -36,323 +34,12 @@ from bofire.strategies.doe.utils import (
     formula_str_to_fully_continuous,
     get_formula_from_string,
     n_zero_eigvals,
-    nchoosek_constraints_as_bounds,
+    sample_starting_designs,
 )
 
 
 CYIPOPT_AVAILABLE = importlib.util.find_spec("cyipopt") is not None
 POUNCE_AVAILABLE = importlib.util.find_spec("pounce") is not None
-
-
-# Infeasible-pattern errors read: "No combined NChooseK patterns are feasible
-# under the input bounds and linear constraints." The pytest.raises match below
-# checks the key terms "input bounds and linear constraints", which identify the
-# failure without coupling tests to the entire sentence's wording.
-
-
-@pytest.mark.parametrize("max_count", [2, 3])
-@pytest.mark.parametrize(
-    "upper_bound, minimum_required",
-    [(0.3, 4), (0.4, 3), (0.49, 3), (0.5, 2), (0.6, 2), (0.99, 2), (1.0, 1)],
-)
-def test_nchoosek_mixture_patterns(max_count, upper_bound, minimum_required):
-    """Issue #842: filter by component caps without modifying the domain.
-
-    Requesting 20 experiment slots forces the assignment to cycle through the
-    surviving patterns (6 for max_count=2 or 10 for max_count=3 when 0.5 <= cap < 1).
-    Caps 0.3 and 0.4 require four and three components respectively, testing empty
-    and reduced feasible sets; 0.49/0.5 straddle pair feasibility, 0.6 reproduces
-    the issue, and 0.99/1.0 straddle singleton feasibility for a mixture sum of one.
-    """
-    keys = [f"x{i}" for i in range(4)]
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, upper_bound)) for k in keys],
-        constraints=[
-            NChooseKConstraint(
-                features=keys, min_count=0, max_count=max_count, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=keys, coefficients=[1] * 4, rhs=1),
-        ],
-    )
-    before = domain.model_dump()
-    expected_count = sum(comb(4, k) for k in range(minimum_required, max_count + 1))
-    for _ in range(2):
-        if expected_count == 0:
-            with pytest.raises(ValueError, match="input bounds and linear constraints"):
-                _build_nchoosek_combined_patterns(domain)
-            with pytest.raises(ValueError, match="input bounds and linear constraints"):
-                nchoosek_constraints_as_bounds(domain, 20)
-            assert domain.model_dump() == before
-            continue
-        patterns = _build_nchoosek_combined_patterns(domain)
-        assert len(patterns) == expected_count
-        assert all(
-            minimum_required <= 4 - len(pattern) <= max_count for pattern in patterns
-        )
-        bounds = np.array(nchoosek_constraints_as_bounds(domain, 20)).reshape(20, 4, 2)
-        assert (bounds[:, :, 1].sum(axis=1) >= 1).all()
-        assert domain.model_dump() == before
-
-
-@pytest.mark.parametrize(
-    "scenario", ["inequality", "joint", "all_features_unpinned", "none"]
-)
-def test_nchoosek_linear_filter(scenario):
-    """Issue #842: check linear constraints jointly, preserving unconstrained patterns."""
-    keys = ["a", "b", "c"]
-    constraints = [
-        NChooseKConstraint(
-            features=keys,
-            min_count=3 if scenario == "all_features_unpinned" else 1,
-            max_count=3 if scenario == "all_features_unpinned" else 2,
-            none_also_valid=False,
-        )
-    ]
-    if scenario == "inequality":
-        constraints.append(
-            LinearInequalityConstraint(
-                features=["a", "b"], coefficients=[-1, -1], rhs=-0.5
-            )
-        )
-    elif scenario == "joint":
-        constraints.extend(
-            [
-                LinearEqualityConstraint(
-                    features=["a", "b"], coefficients=[1, 1], rhs=1
-                ),
-                LinearInequalityConstraint(
-                    features=["a", "b"], coefficients=[1, 1], rhs=0.5
-                ),
-            ]
-        )
-    elif scenario == "all_features_unpinned":
-        constraints.append(
-            LinearEqualityConstraint(features=keys, coefficients=[1] * 3, rhs=1)
-        )
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
-        constraints=constraints,
-    )
-    if scenario == "joint":
-        with pytest.raises(ValueError, match="input bounds and linear constraints"):
-            _build_nchoosek_combined_patterns(domain)
-    else:
-        patterns = set(_build_nchoosek_combined_patterns(domain))
-        if scenario == "all_features_unpinned":
-            assert patterns == {()}
-        else:
-            expected = {(0,), (1,), (2,), (0, 1), (0, 2), (1, 2)}
-            if scenario == "inequality":
-                expected.remove((0, 1))
-            assert patterns == expected
-
-
-@pytest.mark.parametrize(
-    "rhs, expected_inactive",
-    [
-        pytest.param(1.0, {("z",)}, id="one-pattern-one-inactive"),
-        pytest.param(
-            0.75, {("z",), ("b",), ("b", "z")}, id="multiple-patterns-and-inactive"
-        ),
-    ],
-)
-def test_nchoosek_filter_feature_order(rhs, expected_inactive):
-    """Issue #842 discussion: shuffled inputs must still pin the correct named features.
-
-    Asymmetric bounds and reordered coefficients expose index mix-ups; the second
-    case checks multiple surviving patterns, including two deactivated features.
-    """
-    domain = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key="z", bounds=(0, 0.1)),
-            ContinuousInput(key="b", bounds=(0, 0.3)),
-            ContinuousInput(key="a", bounds=(0, 0.8)),
-        ],
-        constraints=[
-            NChooseKConstraint(
-                features=["z", "a", "b"],
-                min_count=1,
-                max_count=2,
-                none_also_valid=False,
-            ),
-            LinearEqualityConstraint(
-                features=["b", "z", "a"], coefficients=[2, 1, 1], rhs=rhs
-            ),
-        ],
-    )
-    keys = domain.inputs.get_keys()
-    assert keys == ["a", "b", "z"]
-    patterns = _build_nchoosek_combined_patterns(domain)
-    # ("z",) means only z is deactivated; a and b remain unpinned.
-    assert {tuple(keys[idx] for idx in p) for p in patterns} == expected_inactive
-
-    # Request twice as many experiments as patterns; each pattern must appear twice.
-    n_experiments = 2 * len(expected_inactive)
-    bounds = np.array(nchoosek_constraints_as_bounds(domain, n_experiments)).reshape(
-        n_experiments, 3, 2
-    )
-    expected_upper = {
-        tuple(0 if key in inactive else cap for key, cap in zip(keys, [0.8, 0.3, 0.1]))
-        for inactive in expected_inactive
-    }
-    observed_upper = [tuple(row) for row in bounds[:, :, 1]]
-    assert set(observed_upper) == expected_upper
-    assert all(observed_upper.count(row) == 2 for row in expected_upper)
-    np.testing.assert_array_equal(bounds[:, :, 0], np.zeros((n_experiments, 3)))
-
-
-@pytest.mark.parametrize("scenario", ["equality", "inequality"])
-def test_nchoosek_filter_signed_coefficients(scenario):
-    """Issue #842: signed coefficients must leave only the pattern that pins a.
-
-    For a-2*b = -1 (or <= -1), a=0 permits b=0.5, but b=0 requires
-    a=-1 (or <= -1), outside its bounds; coefficients are supplied in b,a order.
-    """
-    domain = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key="a", bounds=(0, 0.4)),
-            ContinuousInput(key="b", bounds=(0, 0.6)),
-        ],
-        constraints=[
-            NChooseKConstraint(
-                features=["a", "b"], min_count=1, max_count=1, none_also_valid=False
-            ),
-            (
-                LinearEqualityConstraint
-                if scenario == "equality"
-                else LinearInequalityConstraint
-            )(features=["b", "a"], coefficients=[-2, 1], rhs=-1),
-        ],
-    )
-    # Canonical feature order is a,b: [(0,)] means only pinning a survives.
-    assert _build_nchoosek_combined_patterns(domain) == [(0,)]
-
-
-@pytest.mark.parametrize(
-    "nchoosek, linear", [(False, False), (False, True), (True, False)]
-)
-def test_nchoosek_filter_skips_lp(nchoosek, linear, monkeypatch):
-    """Issue #842: avoid solver overhead when no joint feasibility check is needed.
-
-    With no NChooseK patterns or no linear constraints, filtering must never call
-    the LP solver; a replacement that fails on any call enforces this.
-    """
-    keys = ["a", "b"]
-    constraints = []
-    if nchoosek:
-        constraints.append(
-            NChooseKConstraint(
-                features=keys, min_count=1, max_count=2, none_also_valid=False
-            )
-        )
-    if linear:
-        constraints.append(
-            LinearEqualityConstraint(features=keys, coefficients=[1, 1], rhs=1)
-        )
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
-        constraints=constraints,
-    )
-
-    def unexpected_lp(*args, **kwargs):
-        pytest.fail("LP called on a fast path")
-
-    monkeypatch.setattr(doe_utils.opt, "linprog", unexpected_lp)
-    assert len(_build_nchoosek_combined_patterns(domain)) == (3 if nchoosek else 0)
-
-
-def test_nchoosek_filter_checks_each_unique_pattern_once(monkeypatch):
-    """Issue #842: deduplicate patterns before paying for joint LP checks.
-
-    The substituted generator returns pin-a twice and pin-b once: only two
-    unique patterns need checking, even when reused for 20 experiments.
-    Two linear constraints exercise the joint LP path rather than interval-only
-    filtering; 40 returned bound pairs represent 20 experiments with two features.
-    """
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b"]],
-        constraints=[
-            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1),
-            LinearInequalityConstraint(
-                features=["a", "b"], coefficients=[-1, -1], rhs=0
-            ),
-        ],
-    )
-    monkeypatch.setattr(
-        doe_utils, "_get_nchoosek_combined_patterns", lambda _: [(0,), (0,), (1,)]
-    )
-    linprog = doe_utils.opt.linprog
-    calls = 0
-
-    def counted_lp(*args, **kwargs):
-        nonlocal calls
-        calls += 1
-        return linprog(*args, **kwargs)
-
-    monkeypatch.setattr(doe_utils.opt, "linprog", counted_lp)
-    assert len(nchoosek_constraints_as_bounds(domain, 20)) == 40
-    assert calls == 2
-
-
-def test_nchoosek_filter_surfaces_solver_failure(monkeypatch):
-    """Issue #842: a numerical solver failure must not discard a pattern silently.
-
-    Both pin-a and pin-b can satisfy a+b=1 and a+b>=0 within their bounds.
-    A substituted LP result reports numerical failure, not proven infeasibility,
-    so filtering must raise RuntimeError containing the solver's explanation.
-    """
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b"]],
-        constraints=[
-            NChooseKConstraint(
-                features=["a", "b"], min_count=1, max_count=1, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1),
-            LinearInequalityConstraint(
-                features=["a", "b"], coefficients=[-1, -1], rhs=0
-            ),
-        ],
-    )
-
-    def failed_lp(*args, **kwargs):
-        return OptimizeResult(success=False, status=4, message="numerical failure")
-
-    monkeypatch.setattr(doe_utils.opt, "linprog", failed_lp)
-    with pytest.raises(RuntimeError, match="numerical failure"):
-        _build_nchoosek_combined_patterns(domain)
-
-
-@pytest.mark.parametrize("n_experiments", [5, 6, 8])
-def test_doe_mixture_public_ask(n_experiments):
-    """Issue #842: strategy.ask(n_experiments) must return the requested valid rows.
-
-    Requests of 5, 6, and 8 are below, equal to, and above the six feasible
-    pair patterns; eight experiments therefore require pattern reuse.
-    """
-    from bofire.data_models.strategies.api import DoEStrategy as DoEDataModel
-    from bofire.data_models.strategies.doe import SpaceFillingCriterion
-    from bofire.strategies.doe_strategy import DoEStrategy
-
-    keys = [f"x{i}" for i in range(4)]
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 0.6)) for k in keys],
-        constraints=[
-            NChooseKConstraint(
-                features=keys, min_count=0, max_count=2, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=keys, coefficients=[1] * 4, rhs=1),
-        ],
-    )
-    strategy = DoEStrategy(
-        data_model=DoEDataModel(
-            domain=domain, criterion=SpaceFillingCriterion(), seed=42
-        )
-    )
-    before = domain.model_dump()
-    candidates = strategy.ask(n_experiments)
-    assert len(candidates) == n_experiments
-    domain.validate_candidates(candidates, only_inputs=True, tol=1e-4)
-    assert domain.model_dump() == before
 
 
 def get_formula_from_string_recursion_limit():
@@ -818,6 +505,11 @@ def test_ConstraintWrapper():
     )
 
 
+def _box_bounds(domain, n_experiments):
+    """Bounds of every variable of a design for a domain without NChooseK."""
+    return [tuple(f.bounds) for f in domain.inputs.get(ContinuousInput)] * n_experiments
+
+
 def _mixture_doe_setup(n_experiments=4):
     criterion = DOptimalityCriterion(formula="linear")
     domain = Domain.from_lists(
@@ -840,7 +532,7 @@ def _mixture_doe_setup(n_experiments=4):
     constraints = constraints_as_scipy_constraints(
         domain, n_experiments, ignore_nchoosek=True
     )
-    bounds = nchoosek_constraints_as_bounds(domain, n_experiments)
+    bounds = _box_bounds(domain, n_experiments)
     return objective_function, x0, bounds, constraints, n_experiments
 
 
@@ -898,7 +590,7 @@ def test_minimize_box_only(optimizer):
         domain, n_experiments, ignore_nchoosek=True
     )
     assert constraints == []
-    bounds = nchoosek_constraints_as_bounds(domain, n_experiments)
+    bounds = _box_bounds(domain, n_experiments)
 
     res = _solve(
         obj,
@@ -948,7 +640,7 @@ def test_solve_linear_and_nonlinear_inequalities(optimizer):
     res = _solve(
         obj,
         x0,
-        nchoosek_constraints_as_bounds(domain, n_experiments),
+        _box_bounds(domain, n_experiments),
         constraints_as_scipy_constraints(domain, n_experiments),
         optimizer=optimizer,
         optimizer_options={"max_iter": 500, "print_level": 0},
@@ -969,7 +661,6 @@ def test_solve_linear_and_nonlinear_inequalities(optimizer):
 )
 def test_solve_raises_if_backend_missing(monkeypatch, flag, optimizer, match):
     """A missing backend raises instead of silently switching to SLSQP."""
-    import bofire.strategies.doe.utils as doe_utils
 
     monkeypatch.setattr(doe_utils, flag, False)
     obj, x0, bounds, constraints, _ = _mixture_doe_setup()
@@ -1097,7 +788,7 @@ def test_pounce_regression_d_optimal_mixture():
     res = _solve(
         obj,
         x0,
-        nchoosek_constraints_as_bounds(domain, n_experiments),
+        _box_bounds(domain, n_experiments),
         constraints_as_scipy_constraints(domain, n_experiments),
         optimizer="pounce",
         optimizer_options={"max_iter": 500, "print_level": 0},
@@ -1149,58 +840,6 @@ def test_space_filling_criterion_rejects_sampling_fraction():
 
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         SpaceFillingCriterion(sampling_fraction=0.3)
-
-
-def test_nchoosek_constraints_as_bounds():
-    # define domain: no NChooseK constraints
-    domain = Domain.from_lists(
-        inputs=[
-            ContinuousInput(
-                key=f"x{i + 1}",
-                bounds=(0, 1),
-            )
-            for i in range(5)
-        ],
-        outputs=[ContinuousOutput(key="y")],
-    )
-    bounds = nchoosek_constraints_as_bounds(domain, n_experiments=4)
-    assert len(bounds) == 20
-    _bounds = [
-        (p.lower_bound, p.upper_bound)
-        for p in domain.inputs
-        if isinstance(p, ContinuousInput)
-    ] * 4
-    for i in range(20):
-        assert _bounds[i] == bounds[i]
-
-
-@pytest.mark.parametrize(
-    "non_continuous",
-    [
-        DiscreteInput(key="d", values=[0, 1]),
-        CategoricalInput(key="c", categories=["u", "v"]),
-    ],
-)
-def test_nchoosek_constraints_as_bounds_rejects_mixed_domain(non_continuous):
-    """Issue #842: a raw mixed domain misaligns bounds and patterns.
-
-    No linear constraint is present, so the feasibility filter never runs; the
-    guard at the start of nchoosek_constraints_as_bounds must still raise.
-    """
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b", "x"]]
-        + [non_continuous],
-        constraints=[
-            NChooseKConstraint(
-                features=["a", "b", "x"],
-                min_count=0,
-                max_count=1,
-                none_also_valid=True,
-            )
-        ],
-    )
-    with pytest.raises(ValueError, match="relaxed to continuous"):
-        nchoosek_constraints_as_bounds(domain, n_experiments=2)
 
 
 def test_convert_formula_to_string():
@@ -1534,245 +1173,144 @@ def only_continuous_inputs_formula_str_to_fully_continuous():
     )
 
 
-def test_nchoosek_bounds_known_patterns():
-    """Test nchoosek_constraints_as_bounds against known expected activity patterns.
+def _inactive_sets(domain, n_experiments=200, seed=0):
+    """Sets of inactive inputs in one starting design.
 
-    For 3 features with min_count=1, max_count=2, the complete set of deactivation
-    patterns is deterministic (only the order within experiments is random):
-      k=1 (2 inactive): (0,0,1), (0,1,0), (1,0,0)
-      k=2 (1 inactive): (0,1,1), (1,0,1), (1,1,0)
-    With n_experiments >= 6, every pattern must appear at least once.
+    Also checks that every row's bounds either pin an input to zero or keep its
+    own bounds, and that the starting point lies within them.
     """
-    n_features = 3
-    d = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key=f"x{i}", bounds=(0.0, 1.0)) for i in range(n_features)
-        ],
-        outputs=[ContinuousOutput(key="y")],
-        constraints=[
-            NChooseKConstraint(
-                features=["x0", "x1", "x2"],
-                min_count=1,
-                max_count=2,
-                none_also_valid=False,
-            )
-        ],
-    )
-    n_experiments = 12
-    bounds = nchoosek_constraints_as_bounds(d, n_experiments=n_experiments)
-
-    D = n_features
-    assert len(bounds) == D * n_experiments
-
-    # extract the activity pattern (1=active, 0=pinned-to-zero) per experiment
-    observed_patterns = set()
-    for i in range(n_experiments):
-        exp_bounds = bounds[i * D : (i + 1) * D]
-        pattern = tuple(1 if b != (0.0, 0.0) else 0 for b in exp_bounds)
-        observed_patterns.add(pattern)
-        # every active slot must keep its original bounds
-        for j, b in enumerate(exp_bounds):
-            if b != (0.0, 0.0):
-                assert b == (
-                    0.0,
-                    1.0,
-                ), f"exp {i}, feature {j}: expected (0.0, 1.0), got {b}"
-
-    # the expected set of all patterns for min_count=1, max_count=2, 3 features
-    expected_patterns = {
-        # k=1: exactly 1 active feature
-        (1, 0, 0),
-        (0, 1, 0),
-        (0, 0, 1),
-        # k=2: exactly 2 active features
-        (1, 1, 0),
-        (1, 0, 1),
-        (0, 1, 1),
+    [(x0, bounds)] = sample_starting_designs(domain, n_experiments, seed=seed)
+    keys = domain.inputs.get_keys()
+    own = np.array([domain.inputs.get_by_key(k).bounds for k in keys], dtype=float)
+    rows = np.array(bounds).reshape(n_experiments, len(keys), 2)
+    x = x0.reshape(n_experiments, len(keys))
+    pinned = (rows == 0).all(axis=2)
+    assert (pinned | (rows == own).all(axis=2)).all()
+    assert ((rows[:, :, 0] - 1e-9 <= x) & (x <= rows[:, :, 1] + 1e-9)).all()
+    return {
+        frozenset(k for k, is_pinned in zip(keys, row) if is_pinned) for row in pinned
     }
-    assert observed_patterns == expected_patterns, (
-        f"Expected patterns {sorted(expected_patterns)}, "
-        f"got {sorted(observed_patterns)}"
-    )
-
-    # every pattern must have between min_count and max_count active features
-    for pat in observed_patterns:
-        active = sum(pat)
-        assert 1 <= active <= 2, f"Pattern {pat} has {active} active features"
 
 
-def test_nchoosek_bounds_none_also_valid():
-    """Test none_also_valid behavior for the all-zero pattern."""
-
-    n_features = 3
-
-    # --- Case 1: none_also_valid=False with min_count=0 ---
-    d_no_none = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key=f"x{i}", bounds=(1.0, 2.0), allow_zero=True)
-            for i in range(n_features)
-        ],
+def test_starting_designs_without_nchoosek():
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=f"x{i + 1}", bounds=(0, 1)) for i in range(5)],
         outputs=[ContinuousOutput(key="y")],
+    )
+    [(x0, bounds)] = sample_starting_designs(domain, n_experiments=4, seed=0)
+    assert bounds == [(0.0, 1.0)] * 20
+    assert x0.shape == (20,)
+    assert ((0 <= x0) & (x0 <= 1)).all()
+
+
+@pytest.mark.parametrize(
+    "non_continuous",
+    [
+        DiscreteInput(key="d", values=[0, 1]),
+        CategoricalInput(key="c", categories=["u", "v"]),
+    ],
+)
+def test_starting_designs_reject_mixed_domain(non_continuous):
+    """Bounds cover continuous inputs only, so a mixed domain must be
+    relaxed first."""
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b", "x"]]
+        + [non_continuous],
         constraints=[
             NChooseKConstraint(
-                features=["x0", "x1", "x2"],
+                features=["a", "b", "x"],
                 min_count=0,
-                max_count=2,
-                none_also_valid=False,
-            )
-        ],
-    )
-
-    n_experiments = 12
-    bounds = nchoosek_constraints_as_bounds(d_no_none, n_experiments=n_experiments)
-
-    D = n_features
-    observed_patterns = set()
-    for i in range(n_experiments):
-        exp_bounds = bounds[i * D : (i + 1) * D]
-        pattern = tuple(1 if b != (0.0, 0.0) else 0 for b in exp_bounds)
-        observed_patterns.add(pattern)
-
-    # none_also_valid=False: all-zero pattern should NOT appear
-    expected_patterns = {
-        (1, 1, 0),
-        (1, 0, 1),
-        (0, 1, 1),
-        (0, 1, 0),
-        (0, 0, 1),
-        (1, 0, 0),
-    }
-    assert observed_patterns == expected_patterns, (
-        f"Expected patterns {sorted(expected_patterns)}, "
-        f"got {sorted(observed_patterns)}"
-    )
-
-    # --- Case 2: none_also_valid=True with min_count=0 ---
-    # When min_count=0, the all-zero pattern is NOT added in bounds
-    # (it is handled at validation level by is_fulfilled / domain.py).
-    d_with_none = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key=f"x{i}", bounds=(1.0, 2.0), allow_zero=True)
-            for i in range(n_features)
-        ],
-        outputs=[ContinuousOutput(key="y")],
-        constraints=[
-            NChooseKConstraint(
-                features=["x0", "x1", "x2"],
-                min_count=0,
-                max_count=2,
+                max_count=1,
                 none_also_valid=True,
             )
         ],
     )
-    bounds = nchoosek_constraints_as_bounds(d_with_none, n_experiments=n_experiments)
+    with pytest.raises(ValueError, match="fully continuous domain"):
+        sample_starting_designs(domain, 4, seed=0)
 
-    observed_patterns = set()
-    for i in range(n_experiments):
-        exp_bounds = bounds[i * D : (i + 1) * D]
-        pattern = tuple(1 if b != (0.0, 0.0) else 0 for b in exp_bounds)
-        observed_patterns.add(pattern)
 
-    # Same patterns as Case 1: all-zero is NOT added in bounds when min_count=0
-    assert observed_patterns == expected_patterns, (
-        f"Expected patterns {sorted(expected_patterns)}, "
-        f"got {sorted(observed_patterns)}"
-    )
-
-    # --- Case 3: none_also_valid=True with min_count > 0 ---
-    # none_also_valid does NOT affect bounds generation (only is_fulfilled
-    # and domain.py enumeration).  With min_count=2, max_count=2, we only
-    # get the C(3,1) = 3 patterns with exactly 2 active features.
-    d_min_gt_zero = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key=f"x{i}", bounds=(1.0, 2.0), allow_zero=True)
-            for i in range(n_features)
-        ],
+@pytest.mark.parametrize(
+    "min_count, max_count, none_also_valid, expected_n_active",
+    [
+        (1, 2, False, {1, 2}),
+        (0, 2, False, {0, 1, 2}),
+        (2, 2, False, {2}),
+        (2, 2, True, {0, 2}),
+    ],
+)
+def test_starting_designs_nchoosek_counts(
+    min_count, max_count, none_also_valid, expected_n_active
+):
+    """Every allowed number of active inputs occurs, including none when
+    `min_count=0` or `none_also_valid`; inputs with `allow_zero` keep their
+    positive lower bound when active."""
+    keys = ["x0", "x1", "x2"]
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(1, 2), allow_zero=True) for k in keys],
         outputs=[ContinuousOutput(key="y")],
         constraints=[
             NChooseKConstraint(
-                features=["x0", "x1", "x2"],
-                min_count=2,
-                max_count=2,
-                none_also_valid=True,
+                features=keys,
+                min_count=min_count,
+                max_count=max_count,
+                none_also_valid=none_also_valid,
             )
         ],
     )
-    bounds = nchoosek_constraints_as_bounds(d_min_gt_zero, n_experiments=n_experiments)
-
-    observed_patterns = set()
-    for i in range(n_experiments):
-        exp_bounds = bounds[i * D : (i + 1) * D]
-        pattern = tuple(1 if b != (0.0, 0.0) else 0 for b in exp_bounds)
-        observed_patterns.add(pattern)
-
-    expected_patterns_min_gt_zero = {
-        (1, 1, 0),
-        (1, 0, 1),
-        (0, 1, 1),
+    inactive = _inactive_sets(domain)
+    assert inactive == {
+        frozenset(c) for n in expected_n_active for c in combinations(keys, 3 - n)
     }
-    assert observed_patterns == expected_patterns_min_gt_zero, (
-        f"Expected patterns {sorted(expected_patterns_min_gt_zero)}, "
-        f"got {sorted(observed_patterns)}"
-    )
 
 
-def test_multi_nchoosek_bounds_known_patterns():
-    """Test nchoosek_constraints_as_bounds against known expected activity patterns."""
-    n_features = 3
-    d = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key=f"x{i}", bounds=(0.0, 1.0)) for i in range(n_features)
-        ],
+def test_starting_designs_follow_seed():
+    keys = [f"x{i}" for i in range(4)]
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
         outputs=[ContinuousOutput(key="y")],
         constraints=[
             NChooseKConstraint(
-                features=["x0", "x1"],
-                min_count=1,
-                max_count=1,
-                none_also_valid=False,
+                features=keys, min_count=0, max_count=1, none_also_valid=True
             ),
-            NChooseKConstraint(
-                features=["x1", "x2"],
-                min_count=1,
-                max_count=1,
-                none_also_valid=False,
-            ),
+            LinearInequalityConstraint(features=keys, coefficients=[1] * 4, rhs=1),
         ],
     )
-    n_experiments = 12
-    bounds = nchoosek_constraints_as_bounds(d, n_experiments=n_experiments)
 
-    D = n_features
-    assert len(bounds) == D * n_experiments
+    def draw(seed):
+        [design] = sample_starting_designs(domain, 12, seed=seed)
+        return design
 
-    # extract the activity pattern (1=active, 0=pinned-to-zero) per experiment
-    observed_patterns = set()
-    for i in range(n_experiments):
-        exp_bounds = bounds[i * D : (i + 1) * D]
-        pattern = tuple(1 if b != (0.0, 0.0) else 0 for b in exp_bounds)
-        observed_patterns.add(pattern)
-        # every active slot must keep its original bounds
-        for j, b in enumerate(exp_bounds):
-            if b != (0.0, 0.0):
-                assert b == (
-                    0.0,
-                    1.0,
-                ), f"exp {i}, feature {j}: expected (0.0, 1.0), got {b}"
+    x0, bounds = draw(0)
+    x0_again, bounds_again = draw(0)
+    np.testing.assert_array_equal(x0, x0_again)
+    assert bounds == bounds_again
+    assert draw(1)[1] != bounds
+    # every design is drawn anew, and the first does not depend on their number
+    designs = sample_starting_designs(domain, 12, n_designs=3, seed=0)
+    assert len({tuple(b) for _, b in designs}) == 3
+    np.testing.assert_array_equal(designs[0][0], x0)
+    assert designs[0][1] == bounds
 
-    expected_patterns = {
-        (0, 1, 0),  # x1 active, x0 and x2 inactive
-        (1, 0, 1),  # x0 and x2 active, x1 inactive
-    }
-    assert observed_patterns == expected_patterns, (
-        f"Expected patterns {sorted(expected_patterns)}, "
-        f"got {sorted(observed_patterns)}"
+
+def test_starting_designs_fall_back_on_any_sampler_error(monkeypatch):
+    """Any error of the random sampler, not only a ValueError, falls back to
+    uniform points within each experiment's bounds."""
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("sampler broke")
+
+    monkeypatch.setattr(doe_utils.RandomStrategy, "ask", fail)
+    keys = ["a", "b", "c"]
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
+        outputs=[ContinuousOutput(key="y")],
+        constraints=[
+            NChooseKConstraint(
+                features=keys, min_count=1, max_count=1, none_also_valid=False
+            )
+        ],
     )
-
-    # every pattern must have between min_count and max_count active features
-    for pat in observed_patterns:
-        active = sum(pat)
-        assert 1 <= active <= 2, f"Pattern {pat} has {active} active features"
-
-
-if __name__ == "__main__":
-    test_multi_nchoosek_bounds_known_patterns()
+    with pytest.warns(UserWarning, match="sampler broke"):
+        [(x0, bounds)] = sample_starting_designs(domain, 6, seed=0)
+    lower, upper = np.array(bounds).T
+    assert ((lower <= x0) & (x0 <= upper)).all()

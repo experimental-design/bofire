@@ -202,3 +202,90 @@ def test_overlap_draws_shared_feature_by_number_of_valid_sets():
     n = 20_000
     n_active = sum("b" in overlap.draw(rng) for _ in range(n))
     assert n_active / n == pytest.approx(0.2, abs=0.02)
+
+
+def _semicontinuous_domain():
+    """`a`, `b` in "exactly 1 of {a, b}"; `z` can be zero; `w` is plain."""
+    return Domain.from_lists(
+        inputs=[
+            ContinuousInput(key="a", bounds=(0, 1)),
+            ContinuousInput(key="b", bounds=(0, 2)),
+            ContinuousInput(key="w", bounds=(0, 3)),
+            ContinuousInput(key="z", bounds=(0.5, 1), allow_zero=True),
+        ],
+        constraints=[
+            NChooseKConstraint(
+                features=["a", "b"], min_count=1, max_count=1, none_also_valid=False
+            )
+        ],
+    )
+
+
+def test_bounds_pin_inactive_inputs():
+    sampler = ActiveSetSampler(_semicontinuous_domain())
+    assert sampler.bounds(["b", "z"]) == [(0, 0), (0, 2), (0, 3), (0.5, 1)]
+    assert sampler.bounds(["a"]) == [(0, 1), (0, 0), (0, 3), (0, 0)]
+
+
+def test_pinned_domain():
+    domain = _semicontinuous_domain()
+    before = domain.model_dump()
+    pinned = ActiveSetSampler(domain).pinned_domain(["a", "z"])
+    assert domain.model_dump() == before
+    assert not pinned.constraints.get(NChooseKConstraint)
+    a, b, w, z = (pinned.inputs.get_by_key(k) for k in "abwz")
+    assert list(b.bounds) == [0, 0]
+    assert list(a.bounds) == [0, 1] and list(w.bounds) == [0, 3]
+    # an active `allow_zero` input can no longer be zero
+    assert list(z.bounds) == [0.5, 1] and not z.allow_zero
+
+
+def test_feasibility_checked_once_per_set(monkeypatch):
+    calls = []
+
+    def counted(domain, inactive):
+        calls.append(frozenset(inactive))
+        return True
+
+    monkeypatch.setattr("bofire.utils.nchoosek_sampler.is_linearly_feasible", counted)
+    sampler = ActiveSetSampler(_semicontinuous_domain())
+    sampler.sample(n=200, seed=0)
+    sampler.sample(n=200, seed=1)
+    # {a}, {b} times z on or off
+    assert len(calls) == len(set(calls)) == 4
+
+
+def test_distinct_draws_use_every_set_before_repeating():
+    """At most 1 of four inputs: five valid sets, so ten distinct draws use each
+    exactly twice."""
+    keys = ["a", "b", "c", "d"]
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
+        constraints=[
+            NChooseKConstraint(
+                features=keys, min_count=0, max_count=1, none_also_valid=False
+            )
+        ],
+    )
+    sets = ActiveSetSampler(domain).sample(n=10, seed=0, distinct=True)
+    assert len(set(sets[:5])) == 5
+    assert Counter(sets) == dict.fromkeys([(), ("a",), ("b",), ("c",), ("d",)], 2)
+
+
+def test_distinct_draws_are_uniform():
+    """Distinct draws among many sets are still uniform over them."""
+    keys = [f"x{i}" for i in range(6)]
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
+        constraints=[
+            NChooseKConstraint(
+                features=keys, min_count=2, max_count=2, none_also_valid=False
+            )
+        ],
+    )
+    sampler = ActiveSetSampler(domain)
+    counts = Counter(
+        s for seed in range(400) for s in sampler.sample(n=5, seed=seed, distinct=True)
+    )
+    assert len(counts) == 15
+    assert all(abs(c - 2000 / 15) < 5 * (2000 / 15) ** 0.5 for c in counts.values())

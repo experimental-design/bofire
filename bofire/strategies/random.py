@@ -1,7 +1,6 @@
 import math
 import warnings
 from collections import Counter
-from copy import deepcopy
 from typing import Optional, cast
 
 import numpy as np
@@ -164,18 +163,9 @@ class RandomStrategy(Strategy):
 
             samples = []
             for combo, count in combinations.items():
-                # Clone the domain and turn the NChooseK problem into a plain
-                # polytope problem: drop the NChooseK constraints, then pin
-                # every zeroable feature that wasn't selected to bounds [0, 0].
-                domain = deepcopy(self.domain)
-                domain.constraints = domain.constraints.get(excludes=NChooseKConstraint)
-                for key in zeroable_keys - set(combo):
-                    feat = domain.inputs.get_by_key(key=key)
-                    assert isinstance(feat, ContinuousInput)
-                    feat.bounds = [0.0, 0.0]
                 samples.append(
                     self._sample_from_polytope(
-                        domain=domain,
+                        domain=sampler.pinned_domain(combo),
                         fallback_sampler=self.fallback_sampler,
                         n_burnin=self.n_burnin,
                         n_thinning=self.n_thinning,

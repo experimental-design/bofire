@@ -33,6 +33,9 @@ class DoEStrategy(Strategy):
     experiments for a given domain.
     The experiments are generated via minimization of a user defined optimality criterion.
 
+    For NChooseK constraints and `allow_zero` inputs, which inputs are zero is
+    drawn per experiment before the solve and kept fixed during it. Every restart
+    draws anew.
     """
 
     _data_model: data_models.DoEStrategy
@@ -43,7 +46,7 @@ class DoEStrategy(Strategy):
         **kwargs,
     ):
         super().__init__(data_model=data_model, **kwargs)
-        self._data_model = data_model
+        self._data_model: data_models.DoEStrategy = data_model
         self._partially_fixed_candidates = None
         self._fixed_candidates = None
         self._return_fixed_candidates = (
@@ -111,6 +114,7 @@ class DoEStrategy(Strategy):
             n_experiments=_total_count,
             inputs_for_formula=self.domain.inputs,
             optimizer=self._data_model.optimizer,
+            seed=self.seed,
         )
         assert objective_function is not None, "Criterion type is not supported!"
 
@@ -123,6 +127,7 @@ class DoEStrategy(Strategy):
             objective_function=objective_function,
             seed=self.seed,
             callback=progress_callback,
+            n_restarts=self._data_model.n_restarts,
         )
 
         # if cats or discrete var present, need to filture out all the aux vars and project back into original domain
@@ -220,6 +225,7 @@ class DoEStrategy(Strategy):
             n_experiments=n_candidates,
             inputs_for_formula=self.domain.inputs,
             optimizer=self._data_model.optimizer,
+            seed=self.seed,
         )
 
         # Step 4 & 5: Combined tensor_to_model_matrix + rank calculation
@@ -291,6 +297,7 @@ class DoEStrategy(Strategy):
         criterion: AnyOptimalityCriterion | None = None,
         optimizer: DoEOptimizer | None = None,
         optimizer_options: Dict | None = None,
+        n_restarts: int | None = None,
         scip_params: Dict | None = None,
         return_fixed_candidates: bool | None = None,
     ) -> Self:
@@ -302,6 +309,8 @@ class DoEStrategy(Strategy):
             criterion: Optimality criterion for the strategy. Default is d-optimality.
             optimizer: NLP solver: "pounce" (default), "ipopt" or "scipy".
             optimizer_options: Options forwarded to the solver.
+            n_restarts: Number of solves from random starting designs; the best
+                design is returned.
             scip_params: Parameters for SCIP solver. SCIP is used to for backprojection of
                          discrete and categorical variables.
             return_fixed_candidates: Whether to return fixed candidates.

@@ -418,6 +418,7 @@ for criterion in [
                     ).model_dump(),
                     "optimizer": optimizer,
                     "optimizer_options": None,
+                    "n_restarts": 1,
                     "scip_params": None,
                     "return_fixed_candidates": False,
                 },
@@ -434,6 +435,7 @@ for optimizer in ["ipopt", "pounce", "scipy"]:
                 transform_range=[-1, 1]
             ).model_dump(),
             "seed": 42,
+            "n_restarts": 3,
             "scip_params": None,
             "return_fixed_candidates": False,
         },

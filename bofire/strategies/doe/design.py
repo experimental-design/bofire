@@ -1,4 +1,5 @@
 import warnings
+from itertools import count
 from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
@@ -10,28 +11,26 @@ from bofire.data_models.constraints.api import (
     NonlinearConstraint,
 )
 from bofire.data_models.domain.api import Domain
-from bofire.data_models.strategies.api import RandomStrategy as RandomStrategyDataModel
 from bofire.data_models.strategies.doe import DEFAULT_DOE_OPTIMIZER
 from bofire.strategies.doe.objective import Objective
 from bofire.strategies.doe.utils import (
     _minimize,
     constraints_as_scipy_constraints,
-    nchoosek_constraints_as_bounds,
+    sample_starting_designs,
 )
-from bofire.strategies.progress import AskProgressCallback
-from bofire.strategies.random import RandomStrategy
+from bofire.strategies.progress import AskProgressCallback, AskProgressData
 
 
 def find_local_max(
     domain: Domain,
     objective_function: Objective,
     optimizer_options: Optional[Dict] = None,
-    sampling: Optional[pd.DataFrame] = None,
     fixed_experiments: Optional[pd.DataFrame] = None,
     partially_fixed_experiments: Optional[pd.DataFrame] = None,
     optimizer: str = DEFAULT_DOE_OPTIMIZER,
     seed: Optional[int] = None,
     callback: Optional[AskProgressCallback] = None,
+    n_restarts: int = 1,
 ) -> pd.DataFrame:
     """Function computing an optimal design for a given domain and model.
 
@@ -41,7 +40,6 @@ def find_local_max(
         optimizer_options: options forwarded to the solver, overriding the defaults
             ``max_iter=500`` and ``print_level=0``. Ipopt options for "pounce" and
             "ipopt"; for "scipy" only ``max_iter`` and ``print_level`` are used.
-        sampling : dataframe containing the initial guess.
         fixed_experiments : dataframe containing experiments that will be definitely part of the design.
             Values are set before the optimization.
         partially_fixed_experiments: dataframe containing (some) fixed variables for experiments.
@@ -50,17 +48,26 @@ def find_local_max(
             Non-fixed variables have to be set to None or nan.
         optimizer: NLP solver: "pounce" (default), "ipopt" (requires cyipopt) or
             "scipy" (SLSQP).
-        seed: Random seed for sampling. Defaults to None, in this case no seed is given to the
-        callback: Called with an `AskProgressData` once per iteration of the solver.
+        seed: Random seed for sampling the starting designs. Defaults to None, in
+            which case the starts are not reproducible.
+        callback: Called with an `AskProgressData` once per iteration of the
+            solver; ``step`` counts on across restarts.
+        n_restarts: Number of solves from independent random starting designs.
+            The design with the best objective among those that lie in the domain
+            is returned; if none does, the best one overall.
 
     Returns:
         A pd.DataFrame object containing the best found input for the experiments. In general, this is only a
         local optimum.
 
+    Raises:
+        ValueError: If `n_restarts` is smaller than 1.
     """
     #
     # Checks and preparation steps
     #
+    if n_restarts < 1:
+        raise ValueError(f"n_restarts must be at least 1, got {n_restarts}.")
     n_experiments = objective_function.n_experiments
     if partially_fixed_experiments is not None:
         # check if partially fixed experiments are valid
@@ -98,31 +105,6 @@ def find_local_max(
                 UserWarning,
             )
 
-    #
-    # Sampling initial values
-    #
-
-    if sampling is not None:
-        sampling.sort_index(axis=1, inplace=True)
-        x0 = sampling.values.flatten()
-    try:
-        sampler = RandomStrategy(
-            data_model=RandomStrategyDataModel(domain=domain, seed=seed)
-        )
-        x0 = (
-            sampler.ask(n_experiments, raise_validation_error=False)
-            .to_numpy()
-            .flatten()
-        )
-    except Exception as e:
-        warnings.warn(str(e))
-        warnings.warn(
-            "Sampling failed. Falling back to uniform sampling on input domain.\
-                      Providing a custom sampling strategy compatible with the problem can \
-                      possibly improve performance.",
-        )
-        x0 = domain.inputs.sample(n=n_experiments, seed=seed).to_numpy().flatten()
-
     # write constraints as scipy constraints
     constraints = constraints_as_scipy_constraints(
         domain,
@@ -130,57 +112,58 @@ def find_local_max(
         ignore_nchoosek=True,
     )
 
-    # find bounds imposing NChooseK constraints
-    bounds = nchoosek_constraints_as_bounds(domain, n_experiments)
-
-    # fix experiments if any are given
     if fixed_experiments is not None:
         fixed_experiments.sort_index(axis=1, inplace=True)
         domain.validate_candidates(fixed_experiments, only_inputs=True)
-        for i, val in enumerate(fixed_experiments.values.flatten()):
-            bounds[i] = (val, val)
-            x0[i] = val
-
-    # partially fix experiments if any are given
-    bounds, x0 = partially_fix_experiment(
-        bounds,
-        fixed_experiments,
-        n_experiments,
-        partially_fixed_experiments,
-        x0,
-    )
+        fixed_values = fixed_experiments.values.flatten()
 
     # set optimizer options (Ipopt-style defaults; mapped to scipy names internally)
     _options = {"max_iter": 500, "print_level": 0, **(optimizer_options or {})}
     if _options.get("print_level", 0) > 12:
         _options["print_level"] = 0
 
-    #
-    # Do the optimization
-    #
-    x = _minimize(
-        objective_function=objective_function,
-        x0=x0,
-        bounds=bounds,
-        constraints=constraints,
-        optimizer=optimizer,
-        optimizer_options=_options,
-        callback=callback,
-    )
+    if callback is not None:
+        callback = _continuous_steps(callback)
 
-    design = pd.DataFrame(
-        x.reshape(n_experiments, len(domain.inputs)),
-        columns=domain.inputs.get_keys(),
-        index=[f"exp{i}" for i in range(n_experiments)],
-    )
-    # check if all points respect the domain and the constraint
-    try:
-        domain.validate_candidates(
-            candidates=design.apply(lambda x: np.round(x, 8)),
-            only_inputs=True,
-            tol=1e-4,
+    #
+    # Solve from every starting design and keep the best
+    #
+    designs = []
+    # NChooseK constraints and `allow_zero` inputs become bounds pinning inputs
+    # to zero; every restart draws its own sets of active inputs
+    starts = sample_starting_designs(domain, n_experiments, n_restarts, seed)
+    for x0, bounds in starts:
+        if fixed_experiments is not None:
+            bounds[: len(fixed_values)] = [(val, val) for val in fixed_values]
+            x0[: len(fixed_values)] = fixed_values
+        bounds, x0 = partially_fix_experiment(
+            bounds,
+            fixed_experiments,
+            n_experiments,
+            partially_fixed_experiments,
+            x0,
         )
-    except (ValueError, ConstraintNotFulfilledError):
+        x = _minimize(
+            objective_function=objective_function,
+            x0=x0,
+            bounds=bounds,
+            constraints=constraints,
+            optimizer=optimizer,
+            optimizer_options=_options,
+            callback=callback,
+        )
+        design = pd.DataFrame(
+            x.reshape(n_experiments, len(domain.inputs)),
+            columns=domain.inputs.get_keys(),
+            index=[f"exp{i}" for i in range(n_experiments)],
+        )
+        value = objective_function.evaluate(x)
+        # a diverged solve must not win the comparison through a NaN value
+        value = value if np.isfinite(value) else np.inf
+        designs.append((not _is_feasible(domain, design), value, design))
+
+    infeasible, _, design = min(designs, key=lambda d: (d[0], d[1]))
+    if infeasible:
         warnings.warn(
             "Some points do not lie inside the domain or violate constraints. Please check if the \
                 results lie within your tolerance.",
@@ -188,6 +171,30 @@ def find_local_max(
         )
 
     return design
+
+
+def _is_feasible(domain: Domain, design: pd.DataFrame) -> bool:
+    """Whether all points of ``design`` lie in the domain and fulfill its
+    constraints, up to a tolerance of 1e-4."""
+    try:
+        domain.validate_candidates(
+            candidates=design.apply(lambda x: np.round(x, 8)),
+            only_inputs=True,
+            tol=1e-4,
+        )
+    except (ValueError, ConstraintNotFulfilledError):
+        return False
+    return True
+
+
+def _continuous_steps(callback: AskProgressCallback) -> AskProgressCallback:
+    """Wraps ``callback`` so that ``step`` counts on across several solves."""
+    steps = count(1)
+
+    def relay(data: AskProgressData) -> None:
+        callback(AskProgressData(step=next(steps), value=data.value))
+
+    return relay
 
 
 def partially_fix_experiment(

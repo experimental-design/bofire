@@ -117,6 +117,12 @@ doubles, rather than `unittest.TestCase` or `unittest.mock`.
 containers belong in `tests/bofire/data_models/domain/test_features.py`, not in
 `tests/bofire/test_register.py` — the latter is for the registration machinery itself.
 
+**Test behaviour where it is implemented.** A caller's tests cover what the caller
+adds (which arguments it passes, what it does with the result), not the edge cases
+of the code it calls; those belong in that code's test module. One end-to-end test
+per user-visible behaviour is enough. When code moves into a shared module, move
+its tests with it and delete the caller's copies.
+
 ## Data Model Testing
 
 Data models use a spec-based parametrized testing system. The infrastructure lives in `tests/bofire/data_models/specs/`.
