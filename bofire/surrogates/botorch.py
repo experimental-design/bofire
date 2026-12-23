@@ -47,18 +47,9 @@ class BotorchSurrogate(Surrogate):
         # transform to tensor
         X = pandas2torch(transformed_X)
         with torch.no_grad():
-            preds = (
-                self.model.posterior(X=X, observation_noise=True)
-                .mean.cpu()
-                .detach()
-                .numpy()
-            )
-            stds = np.sqrt(
-                self.model.posterior(X=X, observation_noise=True)
-                .variance.cpu()
-                .detach()
-                .numpy(),
-            )
+            posterior = self.model.posterior(X=X, observation_noise=True)
+            preds = posterior.mean.cpu().detach().numpy()
+            stds = np.sqrt(posterior.variance.cpu().detach().numpy())
         return preds, stds
 
     @property

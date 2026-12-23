@@ -1121,3 +1121,26 @@ def test_noise_prior_registered_for_robust_single_task_gp():
         "User-supplied GammaPrior must be in the likelihood's _priors registry "
         f"(got {type(prior).__name__})"
     )
+
+
+def test_predict_computes_posterior_once(monkeypatch):
+    benchmark = Himmelblau()
+    experiments = benchmark.f(benchmark.domain.inputs.sample(8), return_complete=True)
+    surrogate = surrogates.map(
+        SingleTaskGPSurrogate(
+            inputs=benchmark.domain.inputs, outputs=benchmark.domain.outputs
+        )
+    )
+    surrogate.fit(experiments)
+    posterior = surrogate.model.posterior
+    calls = []
+
+    def counting_posterior(*args, **kwargs):
+        calls.append(kwargs)
+        return posterior(*args, **kwargs)
+
+    monkeypatch.setattr(surrogate.model, "posterior", counting_posterior)
+    surrogate.predict(experiments)
+
+    assert len(calls) == 1
+    assert calls[0]["observation_noise"] is True
