@@ -1,7 +1,7 @@
 import math
 import random
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Container, Iterable
 from copy import deepcopy
 from functools import lru_cache
 from typing import NamedTuple
@@ -287,43 +287,43 @@ class ActiveSetSampler:
         for _ in range(n):
             if len(drawn) == round_size:
                 drawn.clear()
-            active = self._find_feasible(rng, max_iters, avoid=drawn)
-            if active is None:  # every set has been drawn
+            active = self._draw_feasible(rng, max_iters, avoid=drawn)
+            if active in drawn:  # every set has been drawn: start over
                 round_size = len(drawn)
                 drawn.clear()
-                active = self._draw_feasible(rng, max_iters)
             drawn.add(active)
             sets.append(active)
         return sets
 
-    def _draw_feasible(self, rng: random.Random, max_iters: int) -> tuple[str, ...]:
-        """Draws a feasible set.
+    def _draw_feasible(
+        self,
+        rng: random.Random,
+        max_iters: int,
+        avoid: Container[tuple[str, ...]] = (),
+    ) -> tuple[str, ...]:
+        """Draws a feasible set, one not in `avoid` if `max_iters` attempts find one.
+
+        Returns:
+            The set, sorted.
 
         Raises:
-            ValueError: If none is found within `max_iters` attempts.
+            ValueError: If no feasible set is found within `max_iters` attempts.
         """
-        active = self._find_feasible(rng, max_iters, avoid=set())
-        if active is None:
+        found = None
+        for _ in range(max_iters):
+            active = self._draw_active_set(rng)
+            if self._is_feasible(active):
+                found = tuple(sorted(active))
+                if found not in avoid:
+                    break
+        if found is None:
             raise ValueError(
                 f"Failed to sample a valid NChooseK combination after "
                 f"{max_iters} attempts. Check that the NChooseK constraints "
                 f"are compatible with the input bounds and the linear "
                 f"constraints (e.g. a mixture sum=1 forbids the empty subset).",
             )
-        return active
-
-    def _find_feasible(
-        self, rng: random.Random, max_iters: int, avoid: set[tuple[str, ...]]
-    ) -> tuple[str, ...] | None:
-        """The first feasible set not in `avoid` among `max_iters` draws, sorted,
-        or `None` if there is none."""
-        for _ in range(max_iters):
-            active = self._draw_active_set(rng)
-            if self._is_feasible(active):
-                key = tuple(sorted(active))
-                if key not in avoid:
-                    return key
-        return None
+        return found
 
     def pinned_domain(self, active: Iterable[str]) -> Domain:
         """The domain restricted to one set of active features.
