@@ -661,15 +661,14 @@ def sample_starting_designs(
     sampler = ActiveSetSampler(domain)
     designs = []
     for design_seed in np.random.SeedSequence(seed).spawn(n_designs):
-        set_seed, *row_seeds = design_seed.generate_state(n_experiments + 1)
+        set_seed, *point_seeds = design_seed.generate_state(n_experiments + 1)
         sets = sampler.sample(n=n_experiments, seed=int(set_seed), distinct=True)
         x0 = np.empty((n_experiments, len(domain.inputs)))
-        rows_per_set: dict[tuple[str, ...], list[int]] = {}
-        for i, active in enumerate(sets):
-            rows_per_set.setdefault(active, []).append(i)
-        for active, rows in rows_per_set.items():
+        # one sampling call for all experiments that share an active set
+        for active, point_seed in zip(dict.fromkeys(sets), point_seeds):
+            rows = [i for i, other in enumerate(sets) if other == active]
             x0[rows] = _sample_points(
-                sampler.pinned_domain(active), len(rows), int(row_seeds[rows[0]])
+                sampler.pinned_domain(active), len(rows), int(point_seed)
             )
         bounds = [bound for active in sets for bound in sampler.bounds(active)]
         designs.append((x0.flatten(), bounds))

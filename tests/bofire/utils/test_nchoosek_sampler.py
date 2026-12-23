@@ -272,6 +272,32 @@ def test_distinct_draws_use_every_set_before_repeating():
     assert Counter(sets) == dict.fromkeys([(), ("a",), ("b",), ("c",), ("d",)], 2)
 
 
+def test_distinct_draws_search_for_a_new_set_only_in_the_first_round(monkeypatch):
+    """The number of sets found in the first round starts the later ones, without
+    `max_iters` further attempts each time."""
+    keys = ["a", "b", "c"]
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in keys],
+        constraints=[
+            NChooseKConstraint(
+                features=keys, min_count=1, max_count=1, none_also_valid=False
+            )
+        ],
+    )
+    sampler = ActiveSetSampler(domain)
+    draw, attempts = sampler._draw_active_set, []
+
+    def counting_draw(rng):
+        attempts.append(None)
+        return draw(rng)
+
+    monkeypatch.setattr(sampler, "_draw_active_set", counting_draw)
+    sets = sampler.sample(n=30, seed=0, max_iters=100, distinct=True)
+
+    assert all(len(set(sets[i : i + 3])) == 3 for i in range(0, 30, 3))
+    assert len(attempts) < 250  # one exhausted search, not one per round
+
+
 def test_distinct_draws_are_uniform():
     """Distinct draws among many sets are still uniform over them."""
     keys = [f"x{i}" for i in range(6)]
