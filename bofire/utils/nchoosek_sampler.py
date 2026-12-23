@@ -262,7 +262,7 @@ class ActiveSetSampler:
             distinct: Whether to avoid repeating a set before all have been
                 drawn. Each set is then drawn uniformly from those not drawn yet;
                 once `max_iters` attempts find no new one, all sets are available
-                again, and every later round has the size of the first.
+                again.
 
         Returns:
             `n` sorted tuples of active feature keys.
@@ -272,24 +272,14 @@ class ActiveSetSampler:
                 within `max_iters` attempts.
         """
         rng = random.Random(seed)
-        if distinct:
-            return self._draw_in_rounds(rng, n, max_iters)
-        return [self._draw_feasible(rng, max_iters) for _ in range(n)]
+        if not distinct:
+            return [self._draw_feasible(rng, max_iters) for _ in range(n)]
 
-    def _draw_in_rounds(
-        self, rng: random.Random, n: int, max_iters: int
-    ) -> list[tuple[str, ...]]:
-        """Draws `n` feasible sets in rounds, without repeating a set within a
-        round."""
         sets: list[tuple[str, ...]] = []
         drawn: set[tuple[str, ...]] = set()
-        round_size = None  # number of distinct sets, known after the first round
         for _ in range(n):
-            if len(drawn) == round_size:
-                drawn.clear()
             active = self._draw_feasible(rng, max_iters, avoid=drawn)
             if active in drawn:  # every set has been drawn: start over
-                round_size = len(drawn)
                 drawn.clear()
             drawn.add(active)
             sets.append(active)
