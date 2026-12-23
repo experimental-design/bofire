@@ -6,6 +6,9 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
+### Added
+- `TrainableSurrogate.cross_validate` supports repeated cross-validation through the new `n_runs` argument, with results from all runs stored in a single flat `CvResults` object.
+
 ### Changed
 - The `optimization` and `all` extras require `linear_operator>=0.6.2`, which supports PyTorch 2.16; the temporary `torch<2.16` cap is removed.
 
