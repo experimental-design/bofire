@@ -272,50 +272,58 @@ class ActiveSetSampler:
                 within `max_iters` attempts.
         """
         rng = random.Random(seed)
+        if distinct:
+            return self._draw_in_rounds(rng, n, max_iters)
+        return [self._draw_feasible(rng, max_iters) for _ in range(n)]
+
+    def _draw_in_rounds(
+        self, rng: random.Random, n: int, max_iters: int
+    ) -> list[tuple[str, ...]]:
+        """Draws `n` feasible sets in rounds, without repeating a set within a
+        round."""
         sets: list[tuple[str, ...]] = []
         drawn: set[tuple[str, ...]] = set()
         round_size = None  # number of distinct sets, known after the first round
         for _ in range(n):
             if len(drawn) == round_size:
                 drawn.clear()
-            active, is_new = self._draw_feasible(rng, max_iters, avoid=drawn)
-            if not is_new:
+            active = self._find_feasible(rng, max_iters, avoid=drawn)
+            if active is None:  # every set has been drawn
                 round_size = len(drawn)
                 drawn.clear()
-            if distinct:
-                drawn.add(active)
+                active = self._draw_feasible(rng, max_iters)
+            drawn.add(active)
             sets.append(active)
         return sets
 
-    def _draw_feasible(
-        self, rng: random.Random, max_iters: int, avoid: set[tuple[str, ...]]
-    ) -> tuple[tuple[str, ...], bool]:
-        """Draws a feasible set that is not in `avoid`.
-
-        Returns:
-            The sorted set, and whether it is not in `avoid`. If `max_iters`
-            attempts find only sets in `avoid`, the last of them is returned.
+    def _draw_feasible(self, rng: random.Random, max_iters: int) -> tuple[str, ...]:
+        """Draws a feasible set.
 
         Raises:
-            ValueError: If no feasible set is found within `max_iters` attempts.
+            ValueError: If none is found within `max_iters` attempts.
         """
-        repeat = None
-        for _ in range(max_iters):
-            active = self._draw_active_set(rng)
-            if not self._is_feasible(active):
-                continue
-            key = tuple(sorted(active))
-            if key not in avoid:
-                return key, True
-            repeat = key
-        if repeat is None:
+        active = self._find_feasible(rng, max_iters, avoid=set())
+        if active is None:
             raise ValueError(
                 f"Failed to sample a valid NChooseK combination after "
                 f"{max_iters} attempts. Check that the NChooseK constraints "
                 f"are compatible with the input bounds and the linear "
                 f"constraints (e.g. a mixture sum=1 forbids the empty subset).",
             )
-        return repeat, False
+        return active
+
+    def _find_feasible(
+        self, rng: random.Random, max_iters: int, avoid: set[tuple[str, ...]]
+    ) -> tuple[str, ...] | None:
+        """The first feasible set not in `avoid` among `max_iters` draws, sorted,
+        or `None` if there is none."""
+        for _ in range(max_iters):
+            active = self._draw_active_set(rng)
+            if self._is_feasible(active):
+                key = tuple(sorted(active))
+                if key not in avoid:
+                    return key
+        return None
 
     def pinned_domain(self, active: Iterable[str]) -> Domain:
         """The domain restricted to one set of active features.
