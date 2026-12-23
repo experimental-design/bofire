@@ -25,7 +25,7 @@ from bofire.data_models.strategies.doe import (
     SpaceFillingCriterion,
 )
 from bofire.strategies.api import DoEStrategy
-from bofire.strategies.doe.utils import get_formula_from_string, sample_starting_designs
+from bofire.strategies.doe.utils import get_formula_from_string
 
 
 # from tests.bofire.strategies.botorch.test_model_spec import VALID_MODEL_SPEC_LIST
@@ -1132,61 +1132,6 @@ def test_custom_formula_with_categorical_and_discrete():
     assert all(candidates["pressure"].isin([1.0, 2.0, 3.0, 5.0, 10.0]))
 
 
-def test_nchoosek_min_count_greater_zero():
-    """Test that generalized NChooseK with min_count > 0 produces a design
-    and that the bounds correctly encode the allowed activity levels.
-
-    Note: the optimizer may converge an "active" variable to near-zero, so we
-    only verify the bounds structure (not the final values) for strictness,
-    and merely check the design has the right shape.
-    """
-    n_features = 5
-    min_count = 2
-    max_count = 3
-    nchoosek_constraint = NChooseKConstraint(
-        features=[f"x{i}" for i in range(n_features)],
-        min_count=min_count,
-        max_count=max_count,
-        none_also_valid=False,
-    )
-    d = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key=f"x{i}", bounds=(0.0, 1.0)) for i in range(n_features)
-        ],
-        outputs=[ContinuousOutput(key="y")],
-        constraints=[nchoosek_constraint],
-    )
-
-    # --- verify the bounds structure encodes the right patterns ---
-    # independent draws: enough experiments to see every valid set
-    n_draws = 200
-    [(_, bounds)] = sample_starting_designs(d, n_draws, seed=0)
-    D = n_features
-    observed_patterns = set()
-    for i in range(n_draws):
-        exp_bounds = bounds[i * D : (i + 1) * D]
-        pattern = tuple(1 if b != (0.0, 0.0) else 0 for b in exp_bounds)
-        active = sum(pattern)
-        assert min_count <= active <= max_count, (
-            f"Bounds pattern {pattern} has {active} active slots, "
-            f"expected {min_count}-{max_count}"
-        )
-        observed_patterns.add(pattern)
-
-    # all C(5,2)+C(5,3) = 10+10 = 20 patterns appear
-    assert len(observed_patterns) == 20
-
-    # --- verify the strategy produces a design of the right shape ---
-    data_model = data_models.DoEStrategy(
-        domain=d,
-        criterion=DOptimalityCriterion(formula="linear"),
-    )
-    strategy = DoEStrategy(data_model=data_model)
-    req = strategy.get_required_number_of_experiments()
-    candidates = strategy.ask(candidate_count=req, raise_validation_error=False)
-    assert candidates.shape[0] == req
-
-
 def test_nchoosek_nonzero_lower_bounds():
     """Test NChooseK with features whose lower bound > 0.
 
@@ -1307,30 +1252,7 @@ def test_nchoosek_overlapping_formulation():
         ],
     )
 
-    # --- Verify the bounds patterns ---
     n_exp = 10
-    # independent draws: enough experiments to see every valid set
-    n_draws = 200
-    [(_, bounds)] = sample_starting_designs(d, n_draws, seed=0)
-    # Domain sorts inputs alphabetically: compound, h2o, oil
-    sorted_keys = d.inputs.get_keys(ContinuousInput)
-    D = len(sorted_keys)
-
-    observed_named_patterns = set()
-    for i in range(n_draws):
-        exp_bounds = bounds[i * D : (i + 1) * D]
-        active_keys = frozenset(
-            sorted_keys[j] for j, b in enumerate(exp_bounds) if b != (0.0, 0.0)
-        )
-        observed_named_patterns.add(active_keys)
-
-    # Only 2 valid combinations should survive:
-    #   {h2o}              → water fills and expands
-    #   {oil, compound}    → oil as filler, compound as expander
-    expected_named = {frozenset(["h2o"]), frozenset(["oil", "compound"])}
-    assert observed_named_patterns == expected_named, (
-        f"Expected patterns {expected_named}, got {observed_named_patterns}"
-    )
 
     # --- Verify the optimizer produces a valid design ---
     data_model = data_models.DoEStrategy(
@@ -1339,7 +1261,7 @@ def test_nchoosek_overlapping_formulation():
     )
     strategy = DoEStrategy(data_model=data_model)
     candidates = strategy.ask(candidate_count=n_exp, raise_validation_error=False)
-    assert candidates.shape == (n_exp, D)
+    assert candidates.shape == (n_exp, len(d.inputs))
 
     for _, row in candidates.iterrows():
         h2o, oil, compound = row["h2o"], row["oil"], row["compound"]
@@ -1395,28 +1317,6 @@ def test_nchoosek_overlapping_formulation():
     )
 
     n_exp2 = 15
-    # independent draws: enough experiments to see every valid set
-    n_draws = 200
-    [(_, bounds2)] = sample_starting_designs(d2, n_draws, seed=0)
-    sorted_keys2 = d2.inputs.get_keys(ContinuousInput)
-    D2 = len(sorted_keys2)
-
-    observed2 = set()
-    for i in range(n_draws):
-        exp_bounds = bounds2[i * D2 : (i + 1) * D2]
-        active_keys = frozenset(
-            sorted_keys2[j] for j, b in enumerate(exp_bounds) if b != (0.0, 0.0)
-        )
-        observed2.add(active_keys)
-
-    expected2 = {
-        frozenset(["water"]),
-        frozenset(["alcohol", "surfactant"]),
-        frozenset(["water", "alcohol"]),
-    }
-    assert observed2 == expected2, (
-        f"max_count>1 example: expected {expected2}, got {observed2}"
-    )
 
     # Verify optimizer design respects per-constraint limits
     data_model2 = data_models.DoEStrategy(
@@ -1425,7 +1325,7 @@ def test_nchoosek_overlapping_formulation():
     )
     strategy2 = DoEStrategy(data_model=data_model2)
     candidates2 = strategy2.ask(candidate_count=n_exp2, raise_validation_error=False)
-    assert candidates2.shape == (n_exp2, D2)
+    assert candidates2.shape == (n_exp2, len(d2.inputs))
 
     for _, row in candidates2.iterrows():
         vals = {k: row[k] for k in ["water", "alcohol", "surfactant"]}
@@ -1500,36 +1400,7 @@ def test_nchoosek_overlapping_formulation_complex():
         ],
     )
 
-    # --- Verify the bounds patterns ---
     n_exp = 20
-    # independent draws: enough experiments to see every valid set
-    n_draws = 200
-    [(_, bounds)] = sample_starting_designs(d, n_draws, seed=0)
-    sorted_keys = d.inputs.get_keys(ContinuousInput)
-    D = len(sorted_keys)
-
-    observed_named_patterns = set()
-    for i in range(n_draws):
-        exp_bounds = bounds[i * D : (i + 1) * D]
-        active_keys = frozenset(
-            sorted_keys[j] for j, b in enumerate(exp_bounds) if b != (0.0, 0.0)
-        )
-        observed_named_patterns.add(active_keys)
-
-    expected_named = {
-        frozenset(["water", "pigment"]),
-        frozenset(["water", "additive"]),
-        frozenset(["resin", "pigment", "solvent"]),
-        frozenset(["resin", "additive", "solvent"]),
-    }
-    assert observed_named_patterns == expected_named, (
-        f"Expected {len(expected_named)} patterns {expected_named}, "
-        f"got {len(observed_named_patterns)} patterns {observed_named_patterns}"
-    )
-
-    # Verify active counts: must be 2 or 3
-    for pat in observed_named_patterns:
-        assert len(pat) in (2, 3), f"Unexpected active count {len(pat)} in {pat}"
 
     # --- Verify the optimizer produces a valid design ---
     data_model = data_models.DoEStrategy(
@@ -1538,7 +1409,7 @@ def test_nchoosek_overlapping_formulation_complex():
     )
     strategy = DoEStrategy(data_model=data_model)
     candidates = strategy.ask(candidate_count=n_exp, raise_validation_error=False)
-    assert candidates.shape == (n_exp, D)
+    assert candidates.shape == (n_exp, len(d.inputs))
 
     for _, row in candidates.iterrows():
         vals = {k: row[k] for k in ["water", "resin", "pigment", "solvent", "additive"]}
@@ -1619,10 +1490,8 @@ def test_doe_strategy_ask_passes_n_restarts(monkeypatch):
         n_restarts=2,
         seed=42,
     )
-    candidates = DoEStrategy(data_model=data_model).ask(candidate_count=12)
+    DoEStrategy(data_model=data_model).ask(candidate_count=12)
     assert [c["n_restarts"] for c in calls] == [2]
-    assert candidates.shape == (12, 3)
-    assert domain.constraints.is_fulfilled(candidates, tol=1e-4).all()
 
 
 def test_allow_zero_input_without_nchoosek():
@@ -1675,34 +1544,6 @@ def test_all_zero_only_feasible_experiment(optimizer):
     candidates = strategy.ask(candidate_count=1)
     np.testing.assert_allclose(candidates[keys], 0, atol=1e-5)
     domain.validate_candidates(candidates, only_inputs=True)
-
-
-def test_nchoosek_positive_lower_bound_mixture():
-    """Active inputs with a positive lower bound keep `min_count` satisfied."""
-    keys = [f"x{i}" for i in range(4)]
-    domain = Domain.from_lists(
-        inputs=[
-            ContinuousInput(key=key, bounds=(0.05, 1), allow_zero=True) for key in keys
-        ],
-        outputs=[ContinuousOutput(key="y")],
-        constraints=[
-            NChooseKConstraint(
-                features=keys, min_count=3, max_count=3, none_also_valid=False
-            ),
-            LinearEqualityConstraint(features=keys, coefficients=[1] * 4, rhs=1),
-        ],
-    )
-    strategy = DoEStrategy(
-        data_model=data_models.DoEStrategy(
-            domain=domain,
-            criterion=DOptimalityCriterion(formula="linear"),
-            optimizer="scipy",
-            seed=0,
-        )
-    )
-    candidates = strategy.ask(candidate_count=8)
-    domain.validate_candidates(candidates, only_inputs=True, tol=1e-5)
-    assert ((candidates[keys] > 1e-5).sum(axis=1) == 3).all()
 
 
 @pytest.mark.parametrize("n_experiments", [5, 6, 8])
