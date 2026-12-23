@@ -14,6 +14,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 - Pydantic 2.8 or newer is required, for its deprecation markers in the JSON schema.
 
 ### Fixed
+- `BotorchSurrogate` predicts only once, not twice for mean and std.
 - `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).
 - `NChooseKConstraint` rejects negative `min_count` and `max_count` instead of silently accepting a constraint that no point can satisfy.
 - `NChooseKConstraint` validation explains the supported continuous input bounds and when to set `allow_zero=True`.
