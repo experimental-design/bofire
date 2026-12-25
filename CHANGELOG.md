@@ -15,6 +15,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 - `NChooseKConstraint` rejects negative `min_count` and `max_count` instead of silently accepting a constraint that no point can satisfy.
 - `NChooseKConstraint` validation explains the supported continuous input bounds and when to set `allow_zero=True`.
 - `predict` on BoTorch-based surrogates such as `SingleTaskGPSurrogate` and `RandomForestSurrogate` no longer computes the posterior twice, making it up to about twice as fast with unchanged results.
+- `InterpointEqualityConstraint.is_fulfilled` uses its `tol` argument as absolute tolerance, like the other constraints, instead of ignoring it.
 
 ## [0.6.0] - 2026-12-02 - BREAKING
 

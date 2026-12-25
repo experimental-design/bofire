@@ -378,3 +378,10 @@ if TORCH_AVAILABLE:
 @pytest.mark.parametrize("df, constraint, fulfilled", parameters)
 def test_fulfillment(df, constraint, fulfilled):
     assert constraint.is_fulfilled(df).all() == fulfilled
+
+
+@pytest.mark.parametrize("tol, fulfilled", [(1e-3, True), (1e-4, False)])
+def test_interpoint_equality_tol(tol: float, fulfilled: bool):
+    experiments = pd.DataFrame({"a": [0.5, 0.5004]})
+    constraint = InterpointEqualityConstraint(features=["a"])
+    assert constraint.is_fulfilled(experiments, tol=tol).all() == fulfilled
