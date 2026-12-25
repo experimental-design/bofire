@@ -292,6 +292,24 @@ def test_FractionalFactorialStrategy_ask_invalid():
     assert len(candidates) == 5
 
 
+def test_FractionalFactorialStrategy_ask_crosses_categoricals():
+    strategy_data = FractionalFactorialStrategy(
+        domain=Domain(
+            inputs=Inputs(
+                features=[
+                    ContinuousInput(key="a", bounds=(0, 1)),
+                    ContinuousInput(key="b", bounds=(0, 1)),
+                    CategoricalInput(key="alpha", categories=["a", "b"]),
+                ],
+            ),
+        ),
+        n_center=0,
+    )
+    candidates = strategies.map(strategy_data).ask(None)
+    assert len(candidates) == 8
+    assert not candidates.duplicated().any()
+
+
 def test_FractionalFactorialStrategy_get_required_number_of_experiments():
     test_cases = [
         FractionalFactorialStrategy(
