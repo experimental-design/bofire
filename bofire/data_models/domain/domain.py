@@ -266,7 +266,7 @@ class Domain(BaseModel):
 
         for feat in self.outputs.get_keys(CategoricalOutput):
             agg[feat] = _make_categorical_aggregator(feat)
-        agg["labcode"] = lambda x: delimiter.join(sorted(x.tolist()))
+        agg["labcode"] = lambda x: delimiter.join(map(str, sorted(x.tolist())))
         for feat in self.outputs.get_keys(Output):
             agg[f"valid_{feat}"] = lambda x: 1
 
