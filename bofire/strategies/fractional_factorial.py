@@ -116,19 +116,25 @@ class FractionalFactorialStrategy(Strategy):
                 design[self.block_feature_key] = 0
 
         # setup the repetitions
-        if self.n_repetitions > 1:
+        n_repetitions = max(self.n_repetitions, 1)
+        designs = [design.copy() for _ in range(n_repetitions)]
+        if self.n_blocks > 1:
+            # The blocks of a repetition continue after those of the previous one and
+            # start again from the first block once all of them are used.
+            n_blocks_per_repetition = design[self.block_feature_key].nunique()
             if (
-                self.n_blocks > 1
-                and design[self.block_feature_key].max() + 1 != self.n_blocks
+                n_blocks_per_repetition > self.n_blocks
+                or n_blocks_per_repetition * n_repetitions % self.n_blocks != 0
             ):
-                designs = []
-                for i in range(self.n_repetitions):
-                    d = design.copy()
-                    d[self.block_feature_key] += i
-                    designs.append(d)
-            else:
-                designs = [design] * (self.n_repetitions)
-            design = pd.concat(designs, ignore_index=True)
+                raise ValueError(
+                    f"The design can't be split into {self.n_blocks} blocks of equal "
+                    f"size with {self.n_repetitions} repetitions."
+                )
+            for i, d in enumerate(designs):
+                d[self.block_feature_key] = (
+                    d[self.block_feature_key] + i * n_blocks_per_repetition
+                ) % self.n_blocks
+        design = pd.concat(designs, ignore_index=True)
 
         # setup the center points
         centers = pd.DataFrame(
