@@ -8,6 +8,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ### Changed
 - The `optimization` and `all` extras require `linear_operator>=0.6.2`, which supports PyTorch 2.16; the temporary `torch<2.16` cap is removed.
+- The Tests workflow reports slow tests and prints a traceback when a test phase runs for 15 minutes. Manual runs can pass pytest arguments to the latest BoTorch job (#867).
 
 ### Fixed
 - `FractionalFactorialStrategy` combines every run of the continuous design with every categorical and discrete combination, instead of repeating some runs and omitting others.
