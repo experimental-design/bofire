@@ -120,7 +120,7 @@ class FeasibleExperimentCondition(SingleCondition, EvaluateableCondition):
         ).product(axis=1)
 
         return bool(
-            feasibilities[feasibilities >= self.threshold].sum()
+            (feasibilities >= self.threshold).sum()
             < self.n_required_feasible_experiments
         )
 
