@@ -79,6 +79,29 @@ def test_FeasibleExperimentCondition():
     assert condition.evaluate(None, domain, experiments=experiments) is False
 
 
+def test_FeasibleExperimentCondition_counts_experiments():
+    objective = MaximizeSigmoidObjective(tp=5, steepness=1)
+    domain = Domain(
+        inputs=[ContinuousInput(key="x1", bounds=[0, 1])],
+        outputs=[ContinuousOutput(key="of1", objective=objective)],
+    )
+    experiments = pd.DataFrame(
+        {"x1": [0.1, 0.4, 0.7], "of1": [8.0, 8.0, 5.0], "valid_of1": [True] * 3}
+    )
+    # the first two experiments are above the threshold, but below a feasibility of 1
+    assert (objective(experiments["of1"], experiments["of1"]) >= 0.9).tolist() == [
+        True,
+        True,
+        False,
+    ]
+    condition = data_models.FeasibleExperimentCondition(
+        n_required_feasible_experiments=2, threshold=0.9
+    )
+    assert condition.evaluate(None, domain, experiments=experiments) is False
+    condition.n_required_feasible_experiments = 3
+    assert condition.evaluate(None, domain, experiments=experiments) is True
+
+
 def test_RequiredExperimentsCondition():
     benchmark = Himmelblau()
     experiments = benchmark.f(benchmark.domain.inputs.sample(2), return_complete=True)
