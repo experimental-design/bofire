@@ -10,6 +10,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 - The `optimization` and `all` extras require `linear_operator>=0.6.2`, which supports PyTorch 2.16; the temporary `torch<2.16` cap is removed.
 
 ### Fixed
+- `FractionalFactorialStrategy` with a `block_feature_key` splits the runs into blocks of equal size for all supported numbers of blocks and repetitions. Before, some combinations raised an error or left runs in too few, unequal blocks. Fractional designs that can't be split into the requested blocks raise a `ValueError`.
 - `FractionalFactorialStrategy` combines every run of the continuous design with every categorical and discrete combination, instead of repeating some runs and omitting others.
 - `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).
 - `NChooseKConstraint` rejects negative `min_count` and `max_count` instead of silently accepting a constraint that no point can satisfy.

@@ -429,6 +429,7 @@ def apply_block_generator(design: np.ndarray, gen: str) -> List[int]:
 
     Returns:
         List of integers which assigns an experiment in the design matrix to a block.
+            The blocks are numbered from 0 in the order of their first appearance.
 
     """
     generators = [i.strip().lower() for i in gen.split(";")]
@@ -443,13 +444,9 @@ def apply_block_generator(design: np.ndarray, gen: str) -> List[int]:
         xx = np.array([ord(c) for c in g]) - 97
         blocking_design[:, i] = np.prod(design[:, xx], axis=1)
 
-    # Create a list to store the block assignments
-    blocks = []
-
-    # Iterate over each row in the design matrix
-    for row in blocking_design:
-        # Find the index of the unique row in the blocking design
-        block = np.where((blocking_design == row).all(axis=1))[0][0]
-        blocks.append(block)
-
-    return blocks
+    # Number the unique rows of the blocking design
+    block_numbers = {}
+    return [
+        block_numbers.setdefault(tuple(row), len(block_numbers))
+        for row in blocking_design.tolist()
+    ]
