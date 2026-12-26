@@ -9,6 +9,9 @@ from botorch.models.transforms.input import ChainedInputTransform, FilterFeature
 
 from bofire.data_models.domain.api import Inputs, Outputs
 from bofire.data_models.surrogates.api import BotorchSurrogates as DataModel
+from bofire.data_models.surrogates.botorch_surrogates import (
+    check_surrogates_compatibility,
+)
 from bofire.data_models.types import InputTransformSpecs
 from bofire.surrogates.mapper import map as map_surrogate
 from bofire.surrogates.trainable import TrainableSurrogate
@@ -60,32 +63,13 @@ class BotorchSurrogates:
             re_init_kwargs.append(model.re_init_kwargs)
         return re_init_kwargs
 
-    # TODO: is this really needed here, code duplication with functional model
     def _check_compability(self, inputs: Inputs, outputs: Outputs):
-        used_output_feature_keys = self.outputs.get_keys()
-        if sorted(used_output_feature_keys) != sorted(outputs.get_keys()):
-            raise ValueError("Output features do not match.")
-        used_feature_keys = []
-        for i, model in enumerate(self.surrogates):
-            if len(model.inputs) > len(inputs):
-                raise ValueError(
-                    f"Model with index {i} has more features than acceptable.",
-                )
-            for feat in model.inputs:
-                try:
-                    other_feat = inputs.get_by_key(feat.key)
-                except KeyError:
-                    raise ValueError(f"Feature {feat.key} not found.")
-                # now compare the features
-                # TODO: make more sohisticated comparisons based on the type
-                # has to to be implemented in features, for the start
-                # we go with __eq__
-                if feat != other_feat:
-                    raise ValueError(f"Features with key {feat.key} are incompatible.")
-                if feat.key not in used_feature_keys:
-                    used_feature_keys.append(feat.key)
-        if len(used_feature_keys) != len(inputs):
-            raise ValueError("Unused features are present.")
+        check_surrogates_compatibility(
+            surrogates=self.surrogates,
+            model_outputs=self.outputs,
+            inputs=inputs,
+            outputs=outputs,
+        )
 
     def compatibilize(self, inputs: Inputs, outputs: Outputs) -> ModelList:
         # TODO: add sync option
