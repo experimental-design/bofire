@@ -8,6 +8,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ### Changed
 - The `optimization` and `all` extras require `linear_operator>=0.6.2`, which supports PyTorch 2.16; the temporary `torch<2.16` cap is removed.
+- `SphericalLinearKernel` derives default bounds from continuous inputs and scales them with the surrogate. Use a mapping keyed by feature to override individual bounds. Existing explicit pairs and lists keep their kernel-space meaning. `WedgeKernel` requires explicit pair or list bounds on a `SphericalLinearKernel` base kernel.
 
 ### Fixed
 - `FractionalFactorialStrategy` combines every run of the continuous design with every categorical and discrete combination, instead of repeating some runs and omitting others.

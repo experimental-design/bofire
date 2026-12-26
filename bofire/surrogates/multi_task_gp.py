@@ -75,6 +75,9 @@ class MultiTaskGPSurrogate(TrainableBotorchSurrogate):
                 ),
                 features_to_idx_mapper=self.get_feature_indices,
                 inputs=self.inputs,
+                input_transform=input_transform,
+                train_X=tX,
+                input_preprocessing_specs=self.input_preprocessing_specs,
             ),
             mean_module=means.map(self.mean, d=d, num_tasks=self.n_tasks),
             likelihood=likelihoods.map(
