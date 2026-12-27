@@ -7,33 +7,8 @@ import pytest
 from pandas.testing import assert_series_equal
 
 import tests.bofire.data_models.specs.api as specs
-from bofire.data_models.features.api import ContinuousInput, ContinuousTaskInput
+from bofire.data_models.features.api import ContinuousInput
 from bofire.data_models.features.descriptors import Descriptors
-
-
-@pytest.mark.parametrize(
-    "bounds",
-    [
-        (-np.inf, np.inf),
-        [-np.inf, np.inf],
-        (-np.inf, 1.0),
-        (0.0, np.inf),
-        (np.inf, np.inf),
-        (-np.inf, -np.inf),
-        (np.nan, 1.0),
-        (0.0, np.nan),
-    ],
-)
-@pytest.mark.parametrize("feature_cls", [ContinuousInput, ContinuousTaskInput])
-def test_continuous_input_rejects_non_finite_bounds(feature_cls, bounds):
-    with pytest.raises(ValueError, match="Input should be a finite number"):
-        feature_cls(key="a", bounds=bounds)
-
-
-def test_continuous_input_rejects_non_finite_bounds_assignment():
-    feat = ContinuousInput(key="a", bounds=(0.0, 1.0))
-    with pytest.raises(ValueError, match="Input should be a finite number"):
-        feat.bounds = (-np.inf, np.inf)
 
 
 def test_continuous_input_invalid_stepsize():

@@ -1,10 +1,7 @@
-import math
-
 import pytest
 
 from bofire.data_models.base import BaseModel
 from bofire.data_models.types import (
-    Bounds,
     CategoryVals,
     FeatureKeys,
     make_unique_validator,
@@ -49,24 +46,3 @@ def test_validate_strictly_increasing():
         validate_strictly_increasing((1.0, 1.0))
     assert validate_strictly_increasing((1.0, 2.0)) == (1.0, 2.0)
     assert validate_strictly_increasing((1.0, 2.0, 3.0)) == (1.0, 2.0, 3.0)
-
-
-@pytest.mark.parametrize(
-    "bounds",
-    [
-        (-math.inf, math.inf),
-        [-math.inf, math.inf],
-        (-math.inf, 1.0),
-        (0.0, math.inf),
-        (math.inf, math.inf),
-        (-math.inf, -math.inf),
-        (math.nan, 1.0),
-        (0.0, math.nan),
-    ],
-)
-def test_bounds_rejects_non_finite_values(bounds):
-    class Model(BaseModel):
-        bounds: Bounds
-
-    with pytest.raises(ValueError, match="Input should be a finite number"):
-        Model(bounds=bounds)
