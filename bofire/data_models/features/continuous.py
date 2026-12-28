@@ -62,7 +62,7 @@ class ContinuousInput(NumericalInput):
         description="Whether the feature may also take the value zero, in addition to "
         "values within `bounds`, making it semi-continuous. Use this for an ingredient "
         "that can be left out entirely, where being absent is a different state from "
-        "being present in a small amount.",
+        "being present in a small amount. Requires a positive lower bound.",
     )
 
     @property
@@ -140,9 +140,10 @@ class ContinuousInput(NumericalInput):
         # of allow_zero.
         if lower == 0.0 and upper == 0.0:
             return self
-        if lower <= 0.0 <= upper:
+        if lower <= 0.0:
             raise ValueError(
-                "If `allow_zero==True`, then zero must not lie within the bounds."
+                "If `allow_zero==True`, the lower bound must be positive, so that "
+                "zero lies below the bounds."
             )
         # A positively-fixed feature with allow_zero=True would have the
         # disjoint feasible set ``{0} ∪ {v}`` — a 2-point discrete set
@@ -194,9 +195,7 @@ class ContinuousInput(NumericalInput):
 
         steps = np.array(self._get_allowed_steps())
 
-        return values.apply(
-            lambda x: steps[np.argmin(np.abs(steps - x))]
-        )  # ty: ignore[invalid-return-type]
+        return values.apply(lambda x: steps[np.argmin(np.abs(steps - x))])  # ty: ignore[invalid-explicit-return]
 
     def is_fulfilled(self, values: pd.Series, noise: float = 10e-6) -> pd.Series:
         """Method to check if the values are within the bounds of the feature.
@@ -413,7 +412,7 @@ class ContinuousOutput(Output):
                 index=values.index,
                 name=values.name,
             )
-        return self.objective(values, values_adapt)  # ty: ignore[invalid-return-type]
+        return self.objective(values, values_adapt)
 
     def validate_experimental(self, values: pd.Series) -> pd.Series:
         try:

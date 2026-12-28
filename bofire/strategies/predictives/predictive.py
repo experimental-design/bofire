@@ -250,9 +250,9 @@ class PredictiveStrategy(Strategy):
 
     def fit(self):
         """Fit the model(s) to the experimental data."""
-        assert (
-            self.experiments is not None and len(self.experiments) > 0
-        ), "No fitting data available"
+        assert self.experiments is not None and len(self.experiments) > 0, (
+            "No fitting data available"
+        )
         self.domain.validate_experiments(self.experiments, strict=True)
         # transformed = self.transformer.fit_transform(self.experiments)
         self._fit(self.experiments)

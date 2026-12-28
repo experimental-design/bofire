@@ -341,80 +341,6 @@ def test_fallback_samplers(sampler, n_samples):
     assert len(candidates) == n_samples
 
 
-def test_sample_valid_nchoosek_features_uniform_over_subsets():
-    """With one NChooseK on n=5 features and k in [1, 3], there are
-    C(5,1)+C(5,2)+C(5,3) = 25 valid subsets. With uniform sampling each
-    should appear with frequency ~1/25.
-    """
-    inputs = [ContinuousInput(key=f"x{i}", bounds=(0, 1)) for i in range(5)]
-    constraint = NChooseKConstraint(
-        features=[f"x{i}" for i in range(5)],
-        min_count=1,
-        max_count=3,
-        none_also_valid=False,
-    )
-    domain = Domain.from_lists(inputs=inputs, constraints=[constraint])
-    n_samples = 25_000
-    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
-        domain=domain, seed=0, n=n_samples
-    )
-    counts: dict = {}
-    for s in samples:
-        counts[s] = counts.get(s, 0) + 1
-    assert len(counts) == 25, f"Expected 25 unique subsets, got {len(counts)}"
-    expected = n_samples / 25
-    for subset, count in counts.items():
-        rel = abs(count - expected) / expected
-        assert (
-            rel < 0.20
-        ), f"Subset {subset} count {count} too far from expected {expected:.0f}"
-
-
-def test_sample_valid_nchoosek_features_none_also_valid():
-    """When none_also_valid=True, the empty subset is in the support."""
-    inputs = [ContinuousInput(key=f"x{i}", bounds=(0, 1)) for i in range(3)]
-    constraint = NChooseKConstraint(
-        features=["x0", "x1", "x2"],
-        min_count=2,
-        max_count=3,
-        none_also_valid=True,
-    )
-    domain = Domain.from_lists(inputs=inputs, constraints=[constraint])
-    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
-        domain=domain, seed=1, n=2000
-    )
-    unique = set(samples)
-    # Valid subsets: () + C(3,2) + C(3,3) = 1 + 3 + 1 = 5
-    assert len(unique) == 5
-    assert () in unique
-
-
-def test_sample_valid_nchoosek_features_allow_zero_singletons():
-    """Without any NChooseK, allow_zero=True features form singleton groups."""
-    inputs = [
-        ContinuousInput(key="a", bounds=(0.1, 1), allow_zero=True),
-        ContinuousInput(key="b", bounds=(0.1, 1), allow_zero=True),
-        ContinuousInput(key="c", bounds=(0.1, 1)),
-    ]
-    domain = Domain.from_lists(inputs=inputs)
-    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
-        domain=domain, seed=2, n=2000
-    )
-    unique = set(samples)
-    # Each of {a, b} can be on or off independently -> 4 subsets
-    assert unique == {(), ("a",), ("b",), ("a", "b")}
-
-
-def test_sample_valid_nchoosek_features_empty_returns_empty_tuple():
-    """Domain without NChooseK and without allow_zero features yields ()."""
-    inputs = [ContinuousInput(key="x", bounds=(0, 1))]
-    domain = Domain.from_lists(inputs=inputs)
-    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
-        domain=domain, seed=3, n=4
-    )
-    assert samples == [(), (), (), ()]
-
-
 def test_ask_ignores_progress_callback():
     domain = supported_domains[0]
     strategy = strategies.map(data_models.RandomStrategy(domain=domain))
@@ -422,50 +348,6 @@ def test_ask_ignores_progress_callback():
     candidates = strategy.ask(2, progress_callback=events.append)
     assert len(candidates) == 2
     assert events == []
-
-
-def test_sample_valid_nchoosek_features_only_feasible_subsets():
-    """Subsets that cannot satisfy the mixture constraint are never drawn."""
-    inputs = [
-        ContinuousInput(key="a", bounds=(0, 0.3)),
-        ContinuousInput(key="b", bounds=(0, 0.3)),
-        ContinuousInput(key="c", bounds=(0, 1)),
-    ]
-    domain = Domain.from_lists(
-        inputs=inputs,
-        constraints=[
-            LinearEqualityConstraint(
-                features=["a", "b", "c"], coefficients=[1, 1, 1], rhs=1.0
-            ),
-            NChooseKConstraint(
-                features=["a", "b", "c"],
-                min_count=1,
-                max_count=2,
-                none_also_valid=False,
-            ),
-        ],
-    )
-    samples = strategies.RandomStrategy.sample_valid_nchoosek_features(
-        domain=domain, seed=1, n=500
-    )
-    # {a}, {b} and {a, b} cannot reach a sum of 1
-    assert set(samples) == {("c",), ("a", "c"), ("b", "c")}
-
-
-def test_sample_valid_nchoosek_features_no_feasible_subset():
-    domain = Domain.from_lists(
-        inputs=[ContinuousInput(key=k, bounds=(0, 1)) for k in ["a", "b"]],
-        constraints=[
-            LinearEqualityConstraint(features=["a", "b"], coefficients=[1, 1], rhs=1.0),
-            NChooseKConstraint(
-                features=["a", "b"], min_count=0, max_count=0, none_also_valid=True
-            ),
-        ],
-    )
-    with pytest.raises(ValueError, match="Failed to sample a valid NChooseK"):
-        strategies.RandomStrategy.sample_valid_nchoosek_features(
-            domain=domain, seed=1, n=1, max_iters=20
-        )
 
 
 def test_ask_nchoosek_with_mixture_constraint():

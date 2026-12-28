@@ -35,6 +35,8 @@ class DoEStrategy(Strategy):
 
     """
 
+    _data_model: data_models.DoEStrategy
+
     def __init__(
         self,
         data_model: data_models.DoEStrategy,
@@ -119,7 +121,7 @@ class DoEStrategy(Strategy):
             optimizer=self._data_model.optimizer,
             optimizer_options=self._data_model.optimizer_options,
             objective_function=objective_function,
-            seed=self.seed,
+            seed=self._get_seed(),
             callback=progress_callback,
         )
 

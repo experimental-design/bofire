@@ -77,9 +77,9 @@ class TanimotoKernel(BitKernel):
         if self.tanimoto_similarity_matrix is not None:
             # Infer shapes
             d = x1.shape[-1]
-            assert (
-                d == 1
-            ), f"Tanimoto kernel only supports single input dimension, but got {d}."
+            assert d == 1, (
+                f"Tanimoto kernel only supports single input dimension, but got {d}."
+            )
 
             # Sum contributions for each feature index along the last dim
             D = (

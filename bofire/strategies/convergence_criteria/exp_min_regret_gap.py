@@ -187,8 +187,8 @@ class ExpMinRegretGapEvaluator(RegretBoundEvaluator):
         X_pair = torch.cat([X_new_incumbent, X_old_incumbent], dim=0)
         with torch.no_grad():
             posterior = model.posterior(X_pair)
-            mu = posterior.mean.squeeze(-1)  # ty: ignore[unresolved-attribute]
-            mvn = posterior.distribution  # ty: ignore[unresolved-attribute]
+            mu = posterior.mean.squeeze(-1)  # ty: ignore[missing-attribute]
+            mvn = posterior.distribution  # ty: ignore[missing-attribute]
             cov = mvn.covariance_matrix
 
         g = sign * float((mu[0] - mu[1]).item())
@@ -259,8 +259,8 @@ class ExpMinRegretGapEvaluator(RegretBoundEvaluator):
 
         with torch.no_grad():
             old_posterior = self._prev_model.posterior(x_new)
-            mean_t = old_posterior.mean  # ty: ignore[unresolved-attribute]
-            var_t = old_posterior.variance  # ty: ignore[unresolved-attribute]
+            mean_t = old_posterior.mean  # ty: ignore[missing-attribute]
+            var_t = old_posterior.variance  # ty: ignore[missing-attribute]
             old_mean = float(mean_t.squeeze().item())
             old_var = float(var_t.squeeze().item())
 
@@ -280,7 +280,7 @@ class ExpMinRegretGapEvaluator(RegretBoundEvaluator):
         # delta_f: change in predicted incumbent value.
         with torch.no_grad():
             old_post_inc = self._prev_model.posterior(x_incumbent_old)
-            old_mu = old_post_inc.mean  # ty: ignore[unresolved-attribute]
+            old_mu = old_post_inc.mean  # ty: ignore[missing-attribute]
             old_mu_at_old_inc = float(old_mu.squeeze().item())
             new_mu_at_new_inc = float(
                 strategy.model.posterior(x_incumbent_new).mean.squeeze().item()
@@ -403,7 +403,7 @@ class ExpMinRegretGapEvaluator(RegretBoundEvaluator):
         precision = 1.0 / noise_var
         with torch.no_grad():
             post_inc = old_model.posterior(x_incumbent_new)
-            var_inc = post_inc.variance  # ty: ignore[unresolved-attribute]
+            var_inc = post_inc.variance  # ty: ignore[missing-attribute]
             var_old_incumbent = float(var_inc.squeeze().item())
 
         denom = np.sqrt(precision) * (var_old_new + noise_var)

@@ -491,7 +491,7 @@ class DomainOptimizationProblem(PymooProblem):
             for constr in self.nonlinear_torch_constraints:
                 # converting to form g(x) <= 0
                 constr_val = -constr[0](x)
-                G.append(constr_val.detach().numpy())
+                G.append(constr_val.detach().numpy())  # ty: ignore[missing-attribute]
 
             out["G"] = np.hstack(G)
 
@@ -549,7 +549,7 @@ class LinearProjectionPymooRepair(PymooRepair):
         scale_problem: bool = True,
     ):
         self.domain_handler = domain_handler
-        self.linear_projection = LinearProjection(
+        self.linear_projection = LinearProjection(  # ty: ignore[abstract-class-instantiation]
             domain=domain,
             q=q,
             input_preprocessing_specs=domain_handler.input_preprocessing_specs,

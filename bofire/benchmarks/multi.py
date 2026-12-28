@@ -152,13 +152,13 @@ class BNH(Benchmark):
             ),
         )
         if self.constraints:
-            self._domain.outputs.features.append(  # ty: ignore[unresolved-attribute]
+            self._domain.outputs.features.append(  # ty: ignore[missing-attribute]
                 ContinuousOutput(
                     key="c1",
                     objective=MinimizeSigmoidObjective(tp=25, steepness=1000),
                 ),
             )
-            self._domain.outputs.features.append(  # ty: ignore[unresolved-attribute]
+            self._domain.outputs.features.append(  # ty: ignore[missing-attribute]
                 ContinuousOutput(
                     key="c2",
                     objective=MaximizeSigmoidObjective(tp=7.7, steepness=1000),
@@ -243,7 +243,7 @@ class C2DTLZ2(DTLZ2):
     def __init__(self, dim: PositiveInt, num_objectives: PositiveInt = 2, **kwargs):
         super().__init__(dim, num_objectives, **kwargs)
         # add also the constraint
-        self._domain.outputs.features.append(
+        self._domain.outputs.features.append(  # ty: ignore[missing-attribute]
             ContinuousOutput(
                 key="slack",
                 objective=MaximizeSigmoidObjective(tp=0, steepness=1.0 / 1e-3),
@@ -585,7 +585,7 @@ class CrossCoupling(Benchmark):
         )
         ground_truth_yield = surrogates.map(data_model)
 
-        ground_truth_yield.fit(experiments=data)  # ty: ignore[unresolved-attribute]
+        ground_truth_yield.fit(experiments=data)  # ty: ignore[missing-attribute]
         self.ground_truth_yield = ground_truth_yield
         super().__init__(**kwargs)
 

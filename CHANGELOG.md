@@ -6,8 +6,18 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
+### Added
+- Python 3.15 is supported and tested in CI.
+
+### Changed
+- The `optimization` and `all` extras require `botorch>=0.19.0`, which supports Python 3.15 and PyTorch 2.16 (through `linear_operator>=0.6.2`); the temporary `torch<2.16` cap is removed.
+
 ### Fixed
+- `FractionalFactorialStrategy` combines every run of the continuous design with every categorical and discrete combination, instead of repeating some runs and omitting others.
+- `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).
 - `NChooseKConstraint` rejects negative `min_count` and `max_count` instead of silently accepting a constraint that no point can satisfy.
+- `NChooseKConstraint` validation explains the supported continuous input bounds and when to set `allow_zero=True`.
+- `predict` on BoTorch-based surrogates such as `SingleTaskGPSurrogate` and `RandomForestSurrogate` no longer computes the posterior twice, making it up to about twice as fast with unchanged results.
 
 ## [0.6.0] - 2026-12-02 - BREAKING
 
@@ -30,12 +40,14 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 - SHAP feature importance supports categorical outputs by explaining every category probability, including multiclass and mixed continuous/categorical output predictors.
 - `strategy.ask(n, progress_callback=fn)` reports progress of the acquisition-function optimization. `fn` receives an `AskProgressData` (`step`, `value`) for every inner-optimizer iteration of `BotorchOptimizer`, every generation of `GeneticAlgorithmOptimizer`, every batch of up to 2048 choices scored in an exhaustive search over a purely categorical domain, and every solver iteration of `DoEStrategy` (where `value` is the design criterion, higher is better). Callables never enter data models. `optimize_acqf_mixed_alternating` cannot report progress and emits a `UserWarning` instead. `StepwiseStrategy` forwards the callback to the active step; strategies that do not optimize anything iteratively ignore it.
 - `DistinguishableValuesCondition`, a `StepwiseStrategy` condition that keeps a step active until every listed feature shows enough distinguishable values, e.g. to keep exploring until the inputs are spread out.
+- `get_optimality_score(domain, design, criterion)` in `bofire.strategies.api` evaluates a DoE optimality criterion (D, A, E, G, K, I, space filling) on any design, e.g. to compare a `DoEStrategy` result with a hand-made design. It returns the value the strategy minimizes, so smaller is better.
 
 ### Deprecated
 - The non-log acquisition functions `qEI`, `qNEI`, `qEHVI` and `qNEHVI` now emit a `DeprecationWarning` on construction and will be removed in a future release. Use `qLogEI`, `qLogNEI`, `qLogEHVI` and `qLogNEHVI` instead: they optimize the same quantity in log space, which keeps a usable gradient where the plain formulations underflow to zero.
 
 ### Changed
 - **Breaking**: `ExactWassersteinKernel` addresses curve coordinates with ordered `x_keys` and `y_keys` instead of `idx_x` and `idx_y`. Migrate each old index to the feature key at that position within the kernel's selected inputs. Serialized specs carrying the old fields no longer load. Coordinate keys must select scalar columns, and the total numbers of x and y values, including fixed endpoints, must match.
+- **Breaking**: `ContinuousInput` with `allow_zero=True` requires a positive lower bound. Negative bounds such as `(-1, -0.1)` were accepted before, but NChooseK pruning never set such inputs to zero while `RandomStrategy` did. `RandomStrategy` now switches exactly the inputs on and off that pruning treats as semi-continuous. Stored domains with such inputs will fail to validate and no longer load.
 - Formulaic 1.1.1 or newer is now required in the base dependencies and extras; 1.0.x is no longer supported.
 - **Breaking**: `LLMStrategy.model_settings` is a dict that defaults to `{}` instead of an optional dict defaulting to None; both meant "no settings". Stored strategies with an explicit `null` no longer load. `AnthropicLLMProvider` and `AnthropicFoundryLLMProvider` default to the model `claude-sonnet-5-5` instead of `claude-sonnet-4-20250514`, so setups relying on the default use the newer model. `LLMStrategy.system_prompt` defaults to BoFire's default prompt instead of None, so the prompt is visible in the schema and stored with the strategy; stored strategies with `null` no longer load.
 - **Breaking**: `SamplingMethodEnum` is removed in favour of the sampler data models. `Inputs.sample(n, sampler=SobolSampler(), seed)` replaces `Inputs.sample(n, method=SamplingMethodEnum.SOBOL, seed, sampler_kwargs)`, and `n` must be positive. A sampler only spreads points over the unit cube, and each input maps them onto its values with `from_unit_range`; uniform samples for a given seed therefore differ from before, with the same distribution. `to_unit_range` and the linear `from_unit_range` moved from `NumericalInput` to `ContinuousInput`; `DiscreteInput` and `CategoricalInput` map the unit interval by equally wide bins instead, so `DiscreteInput` no longer has `to_unit_range`. The argument `use_real_bounds` of `ContinuousInput.to_unit_range` is renamed to `use_observed_bounds`. `RandomStrategy` takes `fallback_sampler=SobolSampler()` instead of `fallback_sampling_method` and `sampler_kwargs`, also in `make()`; stored strategies with the former fields no longer load.
@@ -129,6 +141,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 - Both Wasserstein shape kernels use one scalar lengthscale and map dimensionality-scaled lengthscale priors with `d=1`, so refining the curve discretization no longer shifts the prior. Per-coordinate ARD is rejected, and `ExactWassersteinKernel` no longer averages extra lengthscales.
 - `ExactWassersteinKernel` gradients with respect to knot positions are exact. The merged grid of knot positions was detached, so autograd treated the segment widths as constants. Continuous acquisition optimization therefore followed wrong gradients, which caused failed optimizations (`gen_candidates_scipy`), retries and "not p.d." jitter warnings. Kernel values are unchanged.
 - `ExactWassersteinKernel` compares each pair of curves on the merged knots of that pair instead of the knots of the whole batch, so cost and memory per pair no longer grow with the batch size. A kernel value no longer depends on which other curves are in the batch, which it did for curves on different x-ranges, and gradients no longer depend on whether the first kernel call in a process requires them. For curves on a common x-range, values are unchanged.
+- `RandomStrategy` samples the active features of NChooseK constraints uniformly also when constraints share features. Before, sets made of shared features were drawn too often (43% instead of 20% for "at most 1 of {a, b}" with "at most 1 of {b, c}"), and tightly overlapping constraints could fail with "Failed to sample a valid NChooseK combination" although valid sets existed. Contradictory NChooseK constraints now raise a clear error. Seeded samples change for such domains and for domains with several `allow_zero` inputs, which were visited in the iteration order of a set of strings and gave different samples for the same seed in different processes; the same seed now gives the same samples.
 - `RandomStrategy` no longer draws NChooseK (and `allow_zero`) subsets that are infeasible under the input bounds and the linear constraints, e.g. a mixture constraint that the active features cannot satisfy. Infeasible subsets are rejected before sampling, and a domain without any feasible subset fails fast with a `ValueError` (#842).
 - Linear-constraint coefficients passed to BoTorch are constructed directly in solver precision, avoiding rounding through PyTorch's default dtype (#869).
 - Constrained objectives, such as sigmoid ones, were silently left out of `MultiplicativeAdditiveSoboStrategy`: neither combined nor used as constraints. With `WeightedScalarization`, they are either output constraints or part of the scalarization.

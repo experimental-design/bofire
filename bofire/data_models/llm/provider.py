@@ -55,8 +55,7 @@ class AnthropicFoundryLLMProvider(LLMProvider):
     )
     resource_env_var: str = Field(
         default="ANTHROPIC_FOUNDRY_RESOURCE",
-        description="Name of the environment variable holding the Azure resource "
-        "name.",
+        description="Name of the environment variable holding the Azure resource name.",
     )
 
 

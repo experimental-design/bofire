@@ -164,7 +164,7 @@ class BotorchStrategy(PredictiveStrategy):
             # find the task input
             task_input = self.domain.inputs.get(CategoricalTaskInput, exact=True)
             # check if there is only one allowed task category
-            assert (
-                sum(task_input.features[0].allowed) == 1
-            ), "Exactly one allowed task category must be specified for strategies with MultiTask models."
+            assert sum(task_input.features[0].allowed) == 1, (
+                "Exactly one allowed task category must be specified for strategies with MultiTask models."
+            )
         return self

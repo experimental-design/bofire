@@ -82,7 +82,7 @@ def formula_str_to_fully_continuous(
         pattern = r"\b" + re.escape(cat_input.key) + r"\b"
         formula_str = re.sub(pattern, "(" + f"{one_hot_terms}" + ")", formula_str)
 
-    formula = Formula(
+    formula = Formula(  # ty: ignore[abstract-class-instantiation]
         formula_str
     )  # formula casting for expansion of terms like (a+b)*(c+d)
     if not isinstance(formula, SimpleFormula):
@@ -187,7 +187,7 @@ def get_formula_from_string(
                 )
         formula = model_type + "   "
 
-    formula = Formula(formula[:-3])
+    formula = Formula(formula[:-3])  # ty: ignore[abstract-class-instantiation]
 
     if rhs_only:
         if hasattr(formula, "rhs"):
@@ -591,9 +591,7 @@ class ConstraintWrapper:
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         """Call constraint with flattened numpy array."""
-        x = pd.DataFrame(
-            x.reshape(len(x) // self.D, self.D), columns=self.names
-        )  # ty: ignore[invalid-assignment]
+        x = pd.DataFrame(x.reshape(len(x) // self.D, self.D), columns=self.names)  # ty: ignore[invalid-assignment]
         violation = self.constraint(x).to_numpy(copy=True)
         violation[np.abs(violation) < 0] = 0
         return violation
@@ -638,7 +636,7 @@ def _constraint_patterns(
                     {idx: (idx not in inactive_set) for idx in ind}
                 )
         else:
-            patterns_of_constraint.append({idx: True for idx in ind})
+            patterns_of_constraint.append(dict.fromkeys(ind, True))
     return patterns_of_constraint
 
 
@@ -929,7 +927,7 @@ def _ipopt_method(
     """``cyipopt.minimize_ipopt`` with the signature of a
     ``scipy.optimize.minimize`` custom method, which passes options as keyword
     arguments rather than as one ``options`` dict."""
-    from cyipopt import minimize_ipopt  # ty: ignore[unresolved-import]
+    from cyipopt import minimize_ipopt  # ty: ignore[import-not-found]
 
     return minimize_ipopt(
         fun,

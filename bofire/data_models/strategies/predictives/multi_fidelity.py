@@ -54,7 +54,7 @@ class MultiFidelityVarianceBasedStrategy(SoboStrategy):
         task_input, *_ = self.domain.inputs.get(
             includes=CategoricalTaskInput, exact=True
         )
-        num_tasks = len(task_input.categories)  # ty: ignore[possibly-missing-attribute]
+        num_tasks = len(task_input.categories)
 
         if (
             isinstance(self.fidelity_thresholds, list)
@@ -72,10 +72,7 @@ class MultiFidelityVarianceBasedStrategy(SoboStrategy):
         task_input, *_ = self.domain.inputs.get(
             includes=CategoricalTaskInput, exact=True
         )
-        num_target = sum(
-            t == 0
-            for t in task_input.fidelities  # ty: ignore[unresolved-attribute]
-        )
+        num_target = sum(t == 0 for t in task_input.fidelities)
         if num_target != 1:
             raise ValueError(
                 f"Only one task can be the target fidelity (got {num_target})."

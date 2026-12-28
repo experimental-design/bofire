@@ -67,7 +67,7 @@ def smiles2fingerprints(
     """
     rdkit_mols = [smiles2mol(m) for m in smiles]
     fps = [
-        AllChem.GetMorganFingerprintAsBitVect(  # ty: ignore[unresolved-attribute]
+        AllChem.GetMorganFingerprintAsBitVect(  # ty: ignore[missing-attribute]
             mol, radius=bond_radius, nBits=n_bits
         )
         for mol in rdkit_mols

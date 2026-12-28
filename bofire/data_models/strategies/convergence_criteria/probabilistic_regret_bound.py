@@ -48,8 +48,7 @@ class ProbabilisticRegretBoundCriterion(ConvergenceCriterion):
     )
     delta_est: Annotated[float, Field(gt=0, lt=1)] = Field(
         default=0.05,
-        description="Estimation-risk tolerance of the sequential "
-        "Clopper-Pearson test.",
+        description="Estimation-risk tolerance of the sequential Clopper-Pearson test.",
     )
     optim_method: str = Field(
         default="L-BFGS-B",
@@ -61,7 +60,7 @@ class ProbabilisticRegretBoundCriterion(ConvergenceCriterion):
     )
     optim_ftol: Annotated[float, Field(gt=0)] = Field(
         default=1e-9,
-        description="Function-value convergence tolerance for path " "minimization.",
+        description="Function-value convergence tolerance for path minimization.",
     )
     enforce_convergence: bool = Field(
         default=True,
@@ -75,11 +74,11 @@ class ProbabilisticRegretBoundCriterion(ConvergenceCriterion):
     )
     initial_batch: PositiveInt = Field(
         default=16,
-        description="Initial cumulative sample target of the Clopper-Pearson " "test.",
+        description="Initial cumulative sample target of the Clopper-Pearson test.",
     )
     batch_growth: Annotated[float, Field(gt=1.0)] = Field(
         default=1.5,
-        description="Geometric growth factor of the cumulative sample " "schedule.",
+        description="Geometric growth factor of the cumulative sample schedule.",
     )
     min_experiments: PositiveInt = Field(
         default=5,

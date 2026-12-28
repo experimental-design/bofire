@@ -176,5 +176,6 @@ specs.add_invalid(
         ),
     },
     error=ValueError,
-    message="Feature i1 must have a lower bound of 0 or `allow_zero=True`",
+    message="Feature i1 must have a lower bound of 0 or a positive lower bound "
+    "with `allow_zero=True`",
 )

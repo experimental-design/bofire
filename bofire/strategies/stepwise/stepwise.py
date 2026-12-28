@@ -93,7 +93,7 @@ class StepwiseStrategy(Strategy):
     def surrogates_specs(self) -> BotorchSurrogateSpecs:
         strategy, _ = self.get_step()
         try:
-            specs = strategy.surrogate_specs  # ty: ignore[unresolved-attribute]
+            specs = strategy.surrogate_specs  # ty: ignore[missing-attribute]
         except AttributeError:
             raise ValueError("Current Step do not possess any surrogates.")
         return specs
@@ -102,7 +102,7 @@ class StepwiseStrategy(Strategy):
     def surrogates(self) -> BotorchSurrogates:
         strategy, _ = self.get_step()
         try:
-            surrogates = strategy.surrogates  # ty: ignore[unresolved-attribute]
+            surrogates = strategy.surrogates  # ty: ignore[missing-attribute]
         except AttributeError:
             raise ValueError("Current Step do not possess any surrogates.")
         return surrogates

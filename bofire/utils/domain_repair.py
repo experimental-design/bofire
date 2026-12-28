@@ -255,7 +255,7 @@ class LinearProjection(DomainRepair):
                 x = x.reshape((-1, self.d))
 
                 lb, ub = self.lb.copy(), self.ub.copy()
-                n = x.shape[0]  # ty: ignore[index-out-of-bounds]
+                n = x.shape[0]
                 lb, ub = (
                     np.repeat(lb, n, axis=0),
                     np.repeat(ub, n, axis=0),
@@ -440,7 +440,7 @@ class LinearProjection(DomainRepair):
 
         problem = cp.Problem(objective, constraints)
 
-        problem.solve(verbose=self.verbose)
+        problem.solve(solver=cp.CLARABEL, verbose=self.verbose)
 
         x_corrected = x_var.value
         if self.scale_problem:

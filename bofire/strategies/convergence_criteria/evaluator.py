@@ -192,8 +192,8 @@ class RegretBoundEvaluator(ConvergenceEvaluator):
         """
         with torch.no_grad():
             post = model.posterior(X)
-            m = post.mean.squeeze(-1)  # ty: ignore[unresolved-attribute]
-            var = post.variance  # ty: ignore[unresolved-attribute]
+            m = post.mean.squeeze(-1)  # ty: ignore[missing-attribute]
+            var = post.variance  # ty: ignore[missing-attribute]
             s = var.squeeze(-1).clamp_min(0.0).sqrt()
             g_ucb = sign * m + sqrt_beta * s
             return float(g_ucb.min().item())
@@ -227,8 +227,8 @@ class RegretBoundEvaluator(ConvergenceEvaluator):
             for start in range(0, X_candidates.shape[0], batch_size):
                 X_batch = X_candidates[start : start + batch_size]
                 post = model.posterior(X_batch)
-                m = post.mean.squeeze(-1)  # ty: ignore[unresolved-attribute]
-                s = post.variance.squeeze(-1).sqrt()  # ty: ignore[unresolved-attribute]
+                m = post.mean.squeeze(-1)  # ty: ignore[missing-attribute]
+                s = post.variance.squeeze(-1).sqrt()  # ty: ignore[missing-attribute]
                 lcb = sign * m - sqrt_beta * s
                 batch_min = float(lcb.min().item())
                 if batch_min < min_lcb:

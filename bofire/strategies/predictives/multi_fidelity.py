@@ -30,11 +30,7 @@ class MultiFidelityVarianceBasedStrategy(SoboStrategy):
         self.task_feature_key = self.domain.inputs.get_keys(CategoricalTaskInput)[0]
 
         ft = data_model.fidelity_thresholds
-        M = len(
-            self.domain.inputs.get_by_key(
-                self.task_feature_key
-            ).fidelities  # ty: ignore[unresolved-attribute]
-        )
+        M = len(self.domain.inputs.get_by_key(self.task_feature_key).fidelities)
         self.fidelity_thresholds = ft if isinstance(ft, list) else [ft] * M
 
     def _ask(
@@ -64,7 +60,7 @@ class MultiFidelityVarianceBasedStrategy(SoboStrategy):
 
         task_feature: CategoricalTaskInput = self.domain.inputs.get_by_key(
             self.task_feature_key
-        )  # ty: ignore[invalid-assignment]
+        )
         # only optimize the input x on the target fidelity
         # we fix the fidelity by setting all other fidelities to 'not allowed'
         prev_allowed = task_feature.allowed
@@ -75,9 +71,7 @@ class MultiFidelityVarianceBasedStrategy(SoboStrategy):
         x.update(fidelity_pred)
         return x
 
-    def _select_fidelity_and_get_predict(
-        self, X: pd.DataFrame
-    ) -> pd.DataFrame:  # ty: ignore[invalid-return-type]
+    def _select_fidelity_and_get_predict(self, X: pd.DataFrame) -> pd.DataFrame:
         """Select the fidelity for a given input.
 
         Uses the variance based approach (see [Kandasamy et al. 2016,
@@ -92,7 +86,7 @@ class MultiFidelityVarianceBasedStrategy(SoboStrategy):
         """
         fidelity_input: CategoricalTaskInput = self.domain.inputs.get_by_key(
             self.task_feature_key
-        )  # ty: ignore[invalid-assignment]
+        )
         assert self.model is not None and self.experiments is not None
         assert fidelity_input.allowed is not None
 
@@ -118,6 +112,10 @@ class MultiFidelityVarianceBasedStrategy(SoboStrategy):
             if (pred[sd_cols] > fidelity_threshold).all().all() or m == target_fidelity:
                 pred[self.task_feature_key] = fidelity_name
                 return pred
+
+        raise ValueError(
+            "No fidelity could be selected: the target fidelity is not allowed."
+        )
 
     def _verify_all_fidelities_observed(self) -> None:
         """Get all fidelities that have at least one observation.

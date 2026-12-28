@@ -113,9 +113,9 @@ def _bofire_feat_to_entmoot(
 
     elif isinstance(feature, DiscreteInput):
         x = feature.values
-        assert (
-            np.all(np.diff(x) == 1) and x[0] % 1 == 0
-        ), "Discrete values must be consecutive integers"
+        assert np.all(np.diff(x) == 1) and x[0] % 1 == 0, (
+            "Discrete values must be consecutive integers"
+        )
         feat_type = "binary" if np.array_equal(x, np.array([0, 1])) else "integer"
         bounds = (int(feature.lower_bound), int(feature.upper_bound))
 
@@ -333,9 +333,9 @@ class EntingStrategy(PredictiveStrategy):
             pd.DataFrame: DataFrame with a candidates.
 
         """
-        assert (
-            self._enting is not None
-        ), "Uncertainty model needs fit function call before it can predict."
+        assert self._enting is not None, (
+            "Uncertainty model needs fit function call before it can predict."
+        )
         # First, fit the model on fantasies generated for any pending candidates
         # This ensures that new points are far from pending candidates
         experiments_plus_fantasy = (
@@ -349,10 +349,11 @@ class EntingStrategy(PredictiveStrategy):
                 preds = self.predict(candidate)
                 candidate = pd.concat((candidate, preds), axis=1)
                 as_experiment = self._fantasy_as_experiment(candidate)
-                experiments_plus_fantasies = pd.concat(
+                # Accumulate each pending fantasy so subsequent refits include all fantasies.
+                experiments_plus_fantasy = pd.concat(
                     (experiments_plus_fantasy, as_experiment),
                 )
-                self._fit(experiments_plus_fantasies)
+                self._fit(experiments_plus_fantasy)
 
         new_candidates = []
         # Subsequently generate candidates, using fantasies if appropriate
@@ -364,10 +365,11 @@ class EntingStrategy(PredictiveStrategy):
             # only retrain with fantasy if not last candidate in batch
             if i < candidate_count - 1:
                 as_experiment = self._fantasy_as_experiment(candidate)
-                experiments_plus_fantasies = pd.concat(
+                # Keep earlier batch fantasies in the data used for the next refit.
+                experiments_plus_fantasy = pd.concat(
                     (experiments_plus_fantasy, as_experiment),
                 )
-                self._fit(experiments_plus_fantasies)
+                self._fit(experiments_plus_fantasy)
 
         self._fit(self.experiments)
         # we do not return here the predictions as they are corrupted

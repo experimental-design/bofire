@@ -924,9 +924,7 @@ class BotorchOptimizer(AcquisitionOptimizer):
                 feat, val = pair
                 feature = domain.inputs.get_by_key(feat)
                 if isinstance(feature, (ContinuousInput, DiscreteInput)):
-                    fixed_features[features2idx[feat][0]] = (
-                        val  # ty: ignore[invalid-assignment]
-                    )
+                    fixed_features[features2idx[feat][0]] = val  # ty: ignore[invalid-assignment]
                 if isinstance(feature, CategoricalInput):
                     assert feature.categories is not None
                     fixed_features[features2idx[feat][0]] = feature.categories.index(
@@ -1063,7 +1061,7 @@ class GeneticAlgorithmOptimizer(AcquisitionOptimizer):
             callback=None if callback is None else _pymoo_progress_callback(callback),
         )
 
-        return x_opt, f_opt  # ty: ignore[invalid-return-type]
+        return x_opt, f_opt  # ty: ignore[invalid-explicit-return]
 
 
 OPTIMIZER_MAP: Dict[Type[AcquisitionOptimizerDataModel], Type[AcquisitionOptimizer]] = {

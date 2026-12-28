@@ -209,13 +209,7 @@ class FractionalFactorialStrategy(Strategy):
 
         assert isinstance(design, pd.DataFrame)
         # combine the two designs
-        design = pd.concat(
-            [
-                pd.concat([design] * len(categorical_design), ignore_index=True),
-                pd.concat([categorical_design] * len(design), ignore_index=True),
-            ],
-            axis=1,
-        ).sort_values(
+        design = design.merge(categorical_design, how="cross").sort_values(
             by=self.domain.inputs.get_keys([CategoricalInput, DiscreteInput]),
             ignore_index=True,
         )

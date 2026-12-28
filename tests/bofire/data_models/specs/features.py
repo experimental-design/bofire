@@ -280,7 +280,14 @@ specs.add_invalid(
     features.ContinuousInput,
     lambda: {"key": "a", "bounds": [-1, 5], "allow_zero": True},
     error=ValueError,
-    message="If `allow_zero==True`, then zero must not lie within the bounds.",
+    message="If `allow_zero==True`, the lower bound must be positive",
+)
+
+specs.add_invalid(
+    features.ContinuousInput,
+    lambda: {"key": "a", "bounds": [-1, -0.1], "allow_zero": True},
+    error=ValueError,
+    message="If `allow_zero==True`, the lower bound must be positive",
 )
 
 specs.add_invalid(

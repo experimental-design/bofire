@@ -441,7 +441,7 @@ class PositiveHimmelblau(Himmelblau):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
 
-    def _f(self, X: pd.DataFrame, **kwargs) -> pd.DataFrame:  # type: ignore
+    def _f(self, X: pd.DataFrame, **kwargs) -> pd.DataFrame:
         """Evaluates modified benchmark function.
 
         Args:

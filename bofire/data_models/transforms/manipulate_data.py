@@ -17,8 +17,7 @@ class ManipulateDataTransform(Transform):
     experiment_transforms: Optional[List[str]] = Field(
         None,
         min_length=1,
-        description="Expressions applied to the experiments before the step sees "
-        "them.",
+        description="Expressions applied to the experiments before the step sees them.",
     )
     candidate_transforms: Optional[List[str]] = Field(
         None,

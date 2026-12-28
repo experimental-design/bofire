@@ -69,6 +69,5 @@ class Objective:
     def _evaluate_jacobian(self, x: np.ndarray) -> np.ndarray:
         pass
 
-    @abstractmethod
     def _evaluate_hessian(self, x: np.ndarray) -> np.ndarray:
-        pass
+        raise NotImplementedError(f"{type(self).__name__} does not provide a Hessian.")

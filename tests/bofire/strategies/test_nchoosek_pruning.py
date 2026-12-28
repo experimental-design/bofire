@@ -690,16 +690,16 @@ class TestPruneNchoosekEndToEnd:
         # dense X[0].
         d = X_dense.shape[1]
         joint_calls = [c for c in rec.calls if c.dim() == 3 and c.shape[1] == 2]
-        assert (
-            joint_calls
-        ), "expected at least one (..., 2, d) AF call during the inner loop for i=1"
+        assert joint_calls, (
+            "expected at least one (..., 2, d) AF call during the inner loop for i=1"
+        )
         for c in joint_calls:
             assert c.shape[-1] == d
             prefix_row = c[..., 0, :]  # broadcast across the b-dim
             # Every batch-row's prefix row equals the pruned X[0].
-            assert torch.allclose(
-                prefix_row, out[0].expand_as(prefix_row)
-            ), "prefix row must equal the pruned candidate-0, not any other value"
+            assert torch.allclose(prefix_row, out[0].expand_as(prefix_row)), (
+                "prefix row must equal the pruned candidate-0, not any other value"
+            )
             # And it must NOT equal the dense X[0] (otherwise the
             # joint-conditioning is bypassed).
             assert not torch.allclose(prefix_row, X_dense[0].expand_as(prefix_row))
@@ -1248,7 +1248,7 @@ class TestPartialDriftFix:
             )
         ]
         ineq: list = []
-        semi = {i: (0.2, 1.0) for i in range(d)}
+        semi = dict.fromkeys(range(d), (0.2, 1.0))
         return bounds, ineq, eq, semi
 
     def test_zero_variant_keeps_active_semi_in_band(self):
@@ -1577,7 +1577,7 @@ class TestActivateZero:
                 -1.0,
             )
         ]
-        semi = {i: (0.2, 1.0) for i in range(4)}
+        semi = dict.fromkeys(range(4), (0.2, 1.0))
         # x_1, x_2 active (in band); x_3, x_4 zero.
         x_i = torch.tensor([0.0, 0.4, 0.6, 0.0], **tkwargs)
         acqf = cast(AcquisitionFunction, MockAcquisitionFunction())

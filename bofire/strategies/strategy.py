@@ -80,7 +80,7 @@ class Strategy(ABC):
     @property
     def seed(self) -> int:
         """Returns the seed of the strategy."""
-        return self.seed_seq.entropy  # ty: ignore[invalid-return-type]
+        return self.seed_seq.entropy  # ty: ignore[invalid-explicit-return]
 
     @property
     def experiments(self) -> Optional[pd.DataFrame]:
