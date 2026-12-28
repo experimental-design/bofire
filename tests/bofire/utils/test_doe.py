@@ -1,9 +1,13 @@
+import numpy as np
 import pytest
 from numpy.testing import assert_array_equal
 
 from bofire.data_models.domain.api import Inputs
 from bofire.data_models.domain.features import ContinuousInput
-from bofire.utils.default_fracfac_generators import default_fracfac_generators
+from bofire.utils.default_fracfac_generators import (
+    default_blocking_generators,
+    default_fracfac_generators,
+)
 from bofire.utils.doe import (
     apply_block_generator,
     compute_generator,
@@ -267,7 +271,13 @@ def test_get_block_generator_invalid():
     ],
 )
 def test_apply_block_generator(design, block_generator, expected):
-    apply_block_generator(
-        design=fracfact("a b c"),
-        gen="AB; AC; BC",
-    )
+    assert apply_block_generator(design=design, gen=block_generator) == expected
+
+
+@pytest.mark.parametrize(
+    "n_factors, n_blocks, block_generator",
+    default_blocking_generators.itertuples(index=False),
+)
+def test_default_blocking_generators(n_factors, n_blocks, block_generator):
+    blocks = apply_block_generator(design=ff2n(n_factors), gen=block_generator)
+    assert np.bincount(blocks).tolist() == [2**n_factors // n_blocks] * n_blocks

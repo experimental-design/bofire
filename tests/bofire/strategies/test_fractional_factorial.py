@@ -310,6 +310,66 @@ def test_FractionalFactorialStrategy_ask_crosses_categoricals():
     assert not candidates.duplicated().any()
 
 
+def _blocked_strategy_data(n_factors, n_blocks, **kwargs):
+    return FractionalFactorialStrategy(
+        domain=Domain(
+            inputs=Inputs(
+                features=[
+                    *(
+                        ContinuousInput(key=f"x{i}", bounds=(0, 1))
+                        for i in range(n_factors)
+                    ),
+                    CategoricalInput(
+                        key="block", categories=[f"b{i}" for i in range(n_blocks)]
+                    ),
+                ],
+            ),
+        ),
+        block_feature_key="block",
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize(
+    "n_factors, n_repetitions, n_blocks, n_generators",
+    [
+        (3, 1, 4, 0),
+        (3, 2, 2, 0),
+        (3, 3, 2, 0),
+        (3, 4, 2, 0),  # several whole repetitions per block
+        (3, 2, 8, 0),  # several blocks per repetition
+        (3, 3, 6, 0),
+        (5, 1, 4, 0),
+        (6, 1, 16, 0),
+        (7, 1, 2, 0),
+        (4, 2, 8, 1),
+    ],
+)
+def test_FractionalFactorialStrategy_ask_equal_blocks(
+    n_factors, n_repetitions, n_blocks, n_generators
+):
+    strategy_data = _blocked_strategy_data(
+        n_factors,
+        n_blocks,
+        n_repetitions=n_repetitions,
+        n_generators=n_generators,
+        n_center=1,
+    )
+    candidates = strategies.map(strategy_data).ask(None)
+    n_corners = 2 ** (n_factors - n_generators) * n_repetitions
+    assert candidates["block"].value_counts().to_dict() == {
+        f"b{i}": n_corners // n_blocks + 1 for i in range(n_blocks)
+    }
+
+
+def test_FractionalFactorialStrategy_ask_blocks_not_possible():
+    # the third input is the product of the others, which makes the block generator
+    # ABC constant, so that all runs would be in the same block
+    strategy_data = _blocked_strategy_data(3, 2, n_generators=1)
+    with pytest.raises(ValueError, match="can't be split into 2 blocks of equal size"):
+        strategies.map(strategy_data).ask(None)
+
+
 def test_FractionalFactorialStrategy_get_required_number_of_experiments():
     test_cases = [
         FractionalFactorialStrategy(

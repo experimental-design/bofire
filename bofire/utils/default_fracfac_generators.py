@@ -34,32 +34,16 @@ default_blocking_generators = pd.DataFrame(
         {
             "n_factors": 6,
             "n_blocks": 16,
-            "block_generator": (
-                "ABF; ACF; BDF; DEF; ABC; ABD; AD; ACDE; CE; CDF; BCDEF; ABCEF; AEF; BE"
-            ),
-        },
-        {
-            "n_factors": 7,
-            "n_blocks": 2,
-            "block_generator": "AB; BC; CD; DE; EF; FG",
+            "block_generator": "ABF; ACF; BDF; DEF",
         },
         {"n_factors": 7, "n_blocks": 2, "block_generator": "ABCDEFG"},
         {"n_factors": 7, "n_blocks": 4, "block_generator": "ABCFG; CDEFG; ABDE"},
-        {
-            "n_factors": 7,
-            "n_blocks": 8,
-            "block_generator": (
-                "ABCD; CDEF; ADF; ABC; DEF; AFG; ABCDEF; BCF; ADEG; BCDEG"
-            ),
-        },
+        {"n_factors": 7, "n_blocks": 8, "block_generator": "ABC; DEF; AFG"},
         {"n_factors": 7, "n_blocks": 16, "block_generator": "ABCD; EFG; CDE; ADG"},
         {
             "n_factors": 7,
             "n_blocks": 32,
-            "block_generator": (
-                "ABG; BCG; CDG; DEG; EFG; AC; BD; CE; DF; AE; BF; ABCE; ABDE; ABEF; "
-                "BCDE; BCEF; CDEF"
-            ),
+            "block_generator": "ABG; BCG; CDG; DEG; EFG",
         },
         {
             "n_factors": 7,
