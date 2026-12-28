@@ -4,8 +4,6 @@ import torch
 from gpytorch.kernels.kernel import Kernel
 from torch import Tensor
 
-from bofire.utils.torch_tools import interp1d
-
 
 _AUTO_CHUNK_THRESHOLD = 128
 _AUTO_CHUNK_SIZE = 32
@@ -26,16 +24,18 @@ def _append_values(X: Tensor, values: Tensor) -> Tensor:
     return torch.cat([X, _expand_values_like(X, values)], dim=-1)
 
 
-def _build_union_x(
-    x1: Tensor,
-    x2: Tensor,
-) -> Tensor:
-    union_x = torch.cat([x1.reshape(-1), x2.reshape(-1)])
-    if union_x.requires_grad:
-        union_x = union_x.detach()
-    union_x = torch.sort(union_x).values
-    union_x = torch.unique_consecutive(union_x)
-    return union_x.contiguous()
+def _interpolate(x: Tensor, y: Tensor, x_new: Tensor) -> Tensor:
+    """Evaluate the piecewise linear curves (x, y) at x_new, along the last axis.
+
+    Unlike a `torch.jit.script`-ed `interp1d` under `vmap`, plain tensor operations
+    give correct gradients whether or not the first call in a process needs them.
+    """
+    right = torch.searchsorted(x.detach().contiguous(), x_new.detach(), right=True)
+    left = (right - 1).clamp(0, x.shape[-1] - 2)
+    x0, x1 = x.gather(-1, left), x.gather(-1, left + 1)
+    y0, y1 = y.gather(-1, left), y.gather(-1, left + 1)
+    # Tied knots have no slope; the clamp keeps values and gradients finite.
+    return y0 + (x_new - x0) * (y1 - y0) / (x1 - x0).clamp_min(1e-8)
 
 
 def _prepare_piecewise_linear_xy(
@@ -91,89 +91,60 @@ def _integrate_piecewise_diff(d0: Tensor, d1: Tensor, dx: Tensor, order: int) ->
     raise ValueError("order must be 1 or 2.")
 
 
+def _piecewise_linear_wasserstein(
+    x1: Tensor,
+    y1: Tensor,
+    x2: Tensor,
+    y2: Tensor,
+    order: int = 1,
+) -> Tensor:
+    """Exact distance between paired curves; leading axes broadcast.
+
+    The difference of two curves is linear between their merged knots, so the knots
+    of the pair suffice, however many other curves are in the batch. They stay
+    attached to the graph, which gradients with respect to knot positions need.
+    """
+    shape = torch.broadcast_shapes(x1.shape[:-1], x2.shape[:-1])
+    x1, y1 = x1.expand(*shape, -1), y1.expand(*shape, -1)
+    x2, y2 = x2.expand(*shape, -1), y2.expand(*shape, -1)
+    grid = torch.sort(torch.cat([x1, x2], dim=-1), dim=-1).values
+    diff = _interpolate(x1, y1, grid) - _interpolate(x2, y2, grid)
+    return _integrate_piecewise_diff(
+        diff[..., :-1], diff[..., 1:], grid.diff(dim=-1), order=order
+    )
+
+
 def _pairwise_piecewise_linear_wasserstein(
     x1: Tensor,
     y1: Tensor,
     x2: Tensor,
     y2: Tensor,
-    union_x: Optional[Tensor] = None,
     pair_chunk_size: Optional[int] = None,
     order: int = 1,
-    diag: bool = False,
 ) -> Tensor:
-    squeeze_batch = False
-    if x1.dim() == 2 and x2.dim() == 2:
-        x1 = x1.unsqueeze(0)
-        y1 = y1.unsqueeze(0)
-        x2 = x2.unsqueeze(0)
-        y2 = y2.unsqueeze(0)
-        squeeze_batch = True
-    if x1.dim() != 3 or x2.dim() != 3:
-        raise ValueError("Expected x1/x2 to be 2D or 3D tensors.")
-    if y1.dim() != 3 or y2.dim() != 3:
-        raise ValueError("Expected y1/y2 to be 2D or 3D tensors.")
-    if x1.shape[0] != x2.shape[0]:
-        raise ValueError("Batch dimensions of x1 and x2 must match.")
-
-    bsz, n1, _ = x1.shape
-    _, n2, _ = x2.shape
-
-    if union_x is None:
-        union_x = _build_union_x(x1, x2)
-
-    if union_x.numel() < 2:
-        result = torch.zeros((bsz, n1, n2), dtype=x1.dtype, device=x1.device)
-        return result.squeeze(0) if squeeze_batch else result
-
+    """Distances (..., n1, n2) between all curves of two sets, in chunks over n2."""
     if pair_chunk_size is not None and pair_chunk_size < 1:
         raise ValueError("pair_chunk_size must be None or >= 1.")
-    if order not in (1, 2):
-        raise ValueError("order must be 1 or 2.")
-    effective_chunk_size = pair_chunk_size
-    if effective_chunk_size is None and n2 >= _AUTO_CHUNK_THRESHOLD:
-        effective_chunk_size = min(_AUTO_CHUNK_SIZE, n2)
-
-    x1_flat = x1.reshape(bsz * n1, -1)
-    y1_flat = y1.reshape(bsz * n1, -1)
-    x2_flat = x2.reshape(bsz * n2, -1)
-    y2_flat = y2.reshape(bsz * n2, -1)
-
-    y1_grid_flat = torch.vmap(interp1d, in_dims=(0, 0, None))(x1_flat, y1_flat, union_x)
-    y2_grid_flat = torch.vmap(interp1d, in_dims=(0, 0, None))(x2_flat, y2_flat, union_x)
-
-    y1_grid = y1_grid_flat.reshape(bsz, n1, -1)
-    y2_grid = y2_grid_flat.reshape(bsz, n2, -1)
-
-    dx = union_x[1:] - union_x[:-1]
-    dx_view = dx.view(1, 1, 1, -1)
-    y1_left = y1_grid[:, :, None, :-1]
-    y1_right = y1_grid[:, :, None, 1:]
-
-    if diag and n1 == n2:
-        d0 = y1_grid[..., :-1] - y2_grid[..., :-1]
-        d1 = y1_grid[..., 1:] - y2_grid[..., 1:]
-        dists = _integrate_piecewise_diff(d0, d1, dx, order=order)
-    elif effective_chunk_size is None or effective_chunk_size >= n2:
-        d0 = y1_left - y2_grid[:, None, :, :-1]
-        d1 = y1_right - y2_grid[:, None, :, 1:]
-        dists = _integrate_piecewise_diff(d0, d1, dx_view, order=order)
-    else:
-        dist_chunks = []
-        for start in range(0, n2, effective_chunk_size):
-            end = min(start + effective_chunk_size, n2)
-            y2_chunk = y2_grid[:, start:end, :]
-            d0 = y1_left - y2_chunk[:, None, :, :-1]
-            d1 = y1_right - y2_chunk[:, None, :, 1:]
-            dist_chunks.append(_integrate_piecewise_diff(d0, d1, dx_view, order=order))
-        dists = torch.cat(dist_chunks, dim=-1)
-
-    return dists.squeeze(0) if squeeze_batch else dists
+    n2 = x2.shape[-2]
+    if pair_chunk_size is None:
+        pair_chunk_size = _AUTO_CHUNK_SIZE if n2 >= _AUTO_CHUNK_THRESHOLD else n2
+    x1, y1 = x1.unsqueeze(-2), y1.unsqueeze(-2)
+    x2, y2 = x2.unsqueeze(-3), y2.unsqueeze(-3)
+    chunks = [
+        _piecewise_linear_wasserstein(x1, y1, x2_chunk, y2_chunk, order=order)
+        for x2_chunk, y2_chunk in zip(
+            x2.split(pair_chunk_size, dim=-2), y2.split(pair_chunk_size, dim=-2)
+        )
+    ]
+    return torch.cat(chunks, dim=-1)
 
 
 class WassersteinKernel(Kernel):
     has_lengthscale = True
 
     def __init__(self, squared: bool = False, **kwargs):
+        if kwargs.pop("ard_num_dims", None) not in (None, 1):
+            raise ValueError("Shape kernels support only one scalar lengthscale.")
         super(WassersteinKernel, self).__init__(**kwargs)
         self.squared = squared
 
@@ -224,6 +195,8 @@ class ExactWassersteinKernel(Kernel):
         order: int = 1,
         **kwargs,
     ):
+        if kwargs.pop("ard_num_dims", None) not in (None, 1):
+            raise ValueError("Shape kernels support only one scalar lengthscale.")
         super(ExactWassersteinKernel, self).__init__(**kwargs)
         if order not in (1, 2):
             raise ValueError("order must be 1 or 2.")
@@ -281,25 +254,24 @@ class ExactWassersteinKernel(Kernel):
             self.normalize_y,
             normalize_x=self.normalize_x,
         )
-        union_x = _build_union_x(x1_x, x2_x)
-
-        dists = _pairwise_piecewise_linear_wasserstein(
-            x1_x,
-            x1_y,
-            x2_x,
-            x2_y,
-            union_x=union_x,
-            pair_chunk_size=self.pair_chunk_size,
-            order=self.order,
-            diag=diag and x1_x.shape[-2] == x2_x.shape[-2],
-        )
-        if diag and x1_x.shape[-2] != x2_x.shape[-2]:
-            dists = dists.diagonal(dim1=-2, dim2=-1)
-
-        if self.lengthscale.numel() == 1:
-            dists = dists / self.lengthscale.squeeze()
+        if diag and x1_x.shape[-2] == x2_x.shape[-2]:
+            dists = _piecewise_linear_wasserstein(
+                x1_x, x1_y, x2_x, x2_y, order=self.order
+            )
         else:
-            dists = dists / self.lengthscale.mean()
+            dists = _pairwise_piecewise_linear_wasserstein(
+                x1_x,
+                x1_y,
+                x2_x,
+                x2_y,
+                pair_chunk_size=self.pair_chunk_size,
+                order=self.order,
+            )
+            if diag:
+                dists = dists.diagonal(dim1=-2, dim2=-1)
+
+        lengthscale = self.lengthscale.squeeze(-1) if diag else self.lengthscale
+        dists = dists / lengthscale
 
         dists = dists.clamp_min(1e-15)
 
