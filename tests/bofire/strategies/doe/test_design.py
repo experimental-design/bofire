@@ -14,6 +14,7 @@ from bofire.data_models.constraints.api import (
 from bofire.data_models.domain.api import Domain
 from bofire.data_models.features.api import ContinuousInput, ContinuousOutput
 from bofire.data_models.strategies.doe import DOptimalityCriterion
+from bofire.strategies.api import DoEStrategy
 from bofire.strategies.doe.design import (
     check_fixed_experiments,
     check_partially_and_fully_fixed_experiments,
@@ -274,6 +275,21 @@ def test_find_local_max_batch_constraint():
 
 
 @pytest.mark.skipif(not POUNCE_AVAILABLE, reason="requires pounce")
+def test_ask_allowzero_batch_constraint():
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key="a", bounds=(0.2, 1), allow_zero=True),
+            ContinuousInput(key="b", bounds=(0, 1)),
+        ],
+        constraints=[InterpointEqualityConstraint(features=["a"], multiplicity=3)],
+    )
+    design = DoEStrategy.make(domain, seed=0, optimizer="scipy").ask(
+        6, raise_validation_error=False
+    )
+    assert domain.constraints.is_fulfilled(design, tol=1e-3).all()
+
+
+@pytest.mark.skipif(not POUNCE_AVAILABLE, reason="requires pounce")
 def test_find_local_max_fixed_experiments():
     # TODO fix this test. Currently it gets stuck in a local minimum 50% of the time
     # working if fixed experiments is tested below. Do I need this test?
@@ -442,6 +458,30 @@ def test_check_fixed_experiments():
     #     check_fixed_experiments(domain, 3, fixed_experiments)
 
 
+@pytest.mark.skipif(not POUNCE_AVAILABLE, reason="requires pounce")
+def test_check_partiallyfixed_allowzero_experiments():
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key="a", bounds=(0.2, 1), allow_zero=True),
+            ContinuousInput(key="b", bounds=(0, 1)),
+            ContinuousInput(key="c", bounds=(0, 0.5)),
+        ],
+        constraints=[
+            LinearEqualityConstraint(
+                features=["a", "b", "c"], coefficients=[1, 1, 1], rhs=1
+            )
+        ],
+    )
+    strategy = DoEStrategy.make(
+        domain, seed=0, optimizer="scipy", return_fixed_candidates=True
+    )
+    strategy.set_candidates(
+        pd.DataFrame({"a": [None] * 2, "b": [0.1] * 2, "c": [None] * 2})
+    )
+    design = strategy.ask(4, raise_validation_error=False)
+    assert domain.constraints.is_fulfilled(design.astype(float), tol=1e-3).all()
+
+
 # @pytest.mark.skipif(not POUNCE_AVAILABLE, reason="requires pounce")
 # def test_check_constraints_and_domain_respected():
 #     # problem with unfulfillable constraints
@@ -541,6 +581,23 @@ def test_find_local_max_nonlinear_constraint():
     )
 
     assert np.allclose(domain.constraints(result), 0, atol=1e-6)
+
+
+def test_nonlinear_allowzero():
+    # this test doesn't just fail, it also runs significantly slower than on main
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key="a", bounds=(0.2, 1), allow_zero=True),
+            ContinuousInput(key="b", bounds=(0, 1)),
+        ],
+        constraints=[
+            NonlinearInequalityConstraint(expression="0.1 - a*b", features=["a", "b"])
+        ],
+    )
+    design = DoEStrategy.make(domain, seed=0, optimizer="scipy").ask(
+        6, raise_validation_error=False
+    )
+    assert domain.constraints.is_fulfilled(design, tol=1e-3).all()
 
 
 def test_get_n_experiments():
