@@ -751,7 +751,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 
 
 <p><a href="https://arxiv.org/pdf/2512.00170">Spherical Linear Kernel</a> is useful for optimizing high-dimensional problems.</p>
-<div id="b8e67edf" class="cell" data-execution_count="1">
+<div id="b5f3b4ec" class="cell" data-execution_count="1">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> bofire.benchmarks.svm <span class="im">import</span> SVM</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> bofire.data_models.strategies.api <span class="im">import</span> SoboStrategy</span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="im">from</span> bofire.data_models.kernels.api <span class="im">import</span> SphericalLinearKernel</span>
@@ -759,7 +759,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="im">import</span> bofire.strategies.api <span class="im">as</span> strategies</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <p>We use the <a href="https://github.com/LeoIV/BenchSuite/blob/master/benchsuite/svm.py">SVM</a> benchmark.</p>
-<div id="1356f5ff" class="cell" data-execution_count="2">
+<div id="adb3dd8e" class="cell" data-execution_count="2">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># problem setup for spherical linear kernels</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>benchmark <span class="op">=</span> SVM()</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>candidates <span class="op">=</span> benchmark._domain.inputs.sample(benchmark.dim<span class="op">+</span><span class="dv">1</span>, seed<span class="op">=</span>benchmark.seed)</span>
@@ -787,7 +787,7 @@ Download complete.</code></pre>
 </div>
 </div>
 <p>Running the optimization loop</p>
-<div id="1cb4d773" class="cell" data-execution_count="3">
+<div id="0c014de2" class="cell" data-execution_count="3">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode python code-with-copy"><code class="sourceCode python"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>strategy.tell(experiments, replace<span class="op">=</span><span class="va">True</span>)</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>num_steps <span class="op">=</span> <span class="dv">3</span> <span class="co"># set the number of steps here (the original paper uses 1000 steps)</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> step_number <span class="kw">in</span> <span class="bu">range</span>(num_steps):</span>
@@ -808,25 +808,25 @@ Download complete.</code></pre>
 <pre><code>Step 1/3
 New experiment:
         x_1      x_10     x_100  x_101     x_102     x_103  x_104  x_105  \
-0  0.173437  0.607484  0.191206    0.0  0.556594  0.379926    0.0    0.0   
+0  0.220072  0.605023  0.180894    0.0  0.293831  0.606916    0.0    0.0   
 
-   x_106  x_107  ...  x_95     x_96      x_97  x_98      x_99    y_pred  \
-0    1.0    0.0  ...   1.0  0.93878  0.503315   1.0  0.382534  0.216255   
+   x_106  x_107  ...  x_95  x_96      x_97  x_98      x_99    y_pred  \
+0    1.0    0.0  ...   1.0   1.0  0.340294   1.0  0.040762  0.216199   
 
-       y_sd     y_des        y  valid_y  
-0  0.001296 -0.216255  0.23796        1  
+       y_sd     y_des         y  valid_y  
+0  0.001296 -0.216199  0.238029        1  
 
 [1 rows x 393 columns]
 Step 2/3
 New experiment:
-        x_1      x_10     x_100     x_101     x_102     x_103     x_104  \
-0  0.794966  0.243803  0.471024  0.769065  0.871186  0.737292  0.287659   
+        x_1      x_10     x_100  x_101  x_102     x_103    x_104     x_105  \
+0  0.929881  0.646403  0.323592    1.0    1.0  0.267793  0.28142  0.463591   
 
-      x_105     x_106    x_107  ...     x_95      x_96      x_97      x_98  \
-0  0.813384  0.953588  0.34332  ...  0.12471  0.515158  0.823459  0.338318   
+      x_106  x_107  ...  x_95  x_96  x_97      x_98      x_99    y_pred  \
+0  0.564027    0.0  ...   1.0   1.0   1.0  0.865168  0.550609  0.226836   
 
-       x_99    y_pred      y_sd     y_des         y  valid_y  
-0  0.839714  0.237375  0.001766 -0.237375  0.232449        1  
+       y_sd     y_des         y  valid_y  
+0  0.001538 -0.226836  0.236791        1  
 
 [1 rows x 393 columns]
 Step 3/3</code></pre>
@@ -837,14 +837,14 @@ Step 3/3</code></pre>
 </div>
 <div class="cell-output cell-output-stdout">
 <pre><code>New experiment:
-   x_1      x_10  x_100  x_101     x_102     x_103     x_104  x_105  x_106  \
-0  1.0  0.662947    0.0    1.0  0.934748  0.756082  0.448997    1.0    1.0   
+       x_1      x_10     x_100     x_101     x_102     x_103     x_104  \
+0  0.46244  0.576674  0.884814  0.301764  0.548833  0.581967  0.418965   
 
-   x_107  ...  x_95  x_96  x_97      x_98      x_99   y_pred      y_sd  \
-0    0.0  ...   1.0   1.0   1.0  0.645059  0.616184  0.22718  0.001628   
+      x_105     x_106     x_107  ...      x_95      x_96      x_97      x_98  \
+0  0.453659  0.563372  0.009196  ...  0.494364  0.155032  0.301253  0.508449   
 
-     y_des         y  valid_y  
-0 -0.22718  0.235453        1  
+    x_99    y_pred      y_sd     y_des         y  valid_y  
+0  0.331  0.237363  0.001764 -0.237363  0.228609        1  
 
 [1 rows x 393 columns]</code></pre>
 </div>
