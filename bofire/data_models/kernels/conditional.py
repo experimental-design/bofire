@@ -25,7 +25,8 @@ class ConditionalEmbeddingKernel(Kernel):
     avoids "double-dipping" these indicator features.
 
     Examples:
-        A feature conditional on another, and one conditional on itself:
+        A feature conditional on another, and one conditional on itself, in a
+        subclass of this kernel:
 
         >>> conditions = [
         ...     # only use the catalyst concentration if a catalyst is present
@@ -37,9 +38,7 @@ class ConditionalEmbeddingKernel(Kernel):
         ...     # only use the acid concentration where it is non-zero
         ...     ("acid_concentration", "acid_concentration", NonZeroCondition()),
         ... ]
-        >>> ConditionalEmbeddingKernel(
-        ...     base_kernel=LinearKernel(), conditions=conditions
-        ... )
+        >>> WedgeKernel(base_kernel=LinearKernel(), conditions=conditions)
     """
 
     base_kernel: Union[

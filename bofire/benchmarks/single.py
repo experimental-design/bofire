@@ -30,11 +30,8 @@ class Ackley(Benchmark):
     Examples
     --------
     >>> b = Ackley()
-    >>> columns = [v.name for v in b.domain.variables]
-    >>> values = [v.bounds[0]+0.1*(v.bounds[1]-v.bounds[0]) for v in b.domain.variables]
-    >>> values = np.array(values)
-    >>> conditions = DataSet(values, columns=columns)
-    >>> results = b.run_experiments(conditions)
+    >>> candidates = b.domain.inputs.sample(5)
+    >>> experiments = b.f(candidates, return_complete=True)
 
     Notes
     -----
