@@ -66,7 +66,7 @@ class InterpointEqualityConstraint(InterpointConstraint):
             batch = experiments[self.feature].values[
                 i * multiplicity : min((i + 1) * multiplicity, len(experiments))
             ]
-            if not np.allclose(batch, batch[0]):
+            if not np.allclose(batch, batch[0], atol=tol):
                 return pd.Series([False])
         return pd.Series([True])
 
