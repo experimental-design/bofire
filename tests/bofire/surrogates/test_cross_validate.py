@@ -1,6 +1,6 @@
 import pandas as pd
 import pytest
-from sklearn.model_selection import GroupShuffleSplit, KFold, StratifiedKFold
+from sklearn.model_selection import GroupKFold, KFold, StratifiedKFold
 
 import bofire.surrogates.api as surrogates
 from bofire.data_models.domain.api import Inputs, Outputs
@@ -643,6 +643,50 @@ def test_model_cross_validate_invalid_group_split_column():
     ):
         model.cross_validate(experiments, folds=5, group_split_column="group")
 
+    # A single group cannot be split into train and test sets
+    experiments["group"] = 0
+    with pytest.raises(
+        ValueError,
+        match="At least two unique groups are required for group splitting.",
+    ):
+        model.cross_validate(experiments, folds=-1, group_split_column="group")
+
+
+def test_model_cross_validate_group_split_holds_out_each_group_once():
+    """Every group must be held out exactly once, for k folds and for folds=-1."""
+    inputs = Inputs(
+        features=[ContinuousInput(key=f"x_{i + 1}", bounds=(-4, 4)) for i in range(2)],
+    )
+    outputs = Outputs(features=[ContinuousOutput(key="y")])
+    experiments = inputs.sample(n=24, seed=42)
+    experiments["group"] = ["A"] * 8 + ["B"] * 8 + ["C"] * 8
+    experiments["y"] = (
+        experiments["x_1"]
+        + experiments["group"].map({"A": 0.0, "B": 2.0, "C": -2.0})
+        + 0.05
+    )
+    experiments["valid_y"] = 1
+    model = surrogates.map(SingleTaskGPSurrogate(inputs=inputs, outputs=outputs))
+
+    for folds, expected_folds in [(-1, 3), (3, 3), (2, 2)]:
+        train_cv, test_cv, _ = model.cross_validate(
+            experiments,
+            folds=folds,
+            group_split_column="group",
+            random_state=42,
+        )
+        assert len(test_cv.results) == expected_folds
+        held_out_groups = []
+        for train_result, test_result in zip(train_cv.results, test_cv.results):
+            train_groups = set(experiments.loc[train_result.observed.index, "group"])
+            test_groups = set(experiments.loc[test_result.observed.index, "group"])
+            # groups are never shared between train and test of the same fold
+            assert train_groups.isdisjoint(test_groups)
+            held_out_groups.extend(test_groups)
+        # GroupKFold assigns every group to exactly one test fold, so across
+        # all folds each group is held out exactly once.
+        assert sorted(held_out_groups) == ["A", "B", "C"]
+
 
 def test_model_cross_validate_aggregate():
     """Test that aggregation is on by default and removes duplicates."""
@@ -740,7 +784,7 @@ def test_make_cv_split():
     assert isinstance(cv, StratifiedKFold)
     assert len(list(cv_func)) == 5
 
-    # Test GroupShuffleSplit split
+    # Test GroupKFold split
     cv, cv_func = model._make_cv_split(
         experiments,
         folds=2,
@@ -748,7 +792,7 @@ def test_make_cv_split():
         stratified_feature=None,
         group_split_column="group",
     )
-    assert isinstance(cv, GroupShuffleSplit)
+    assert isinstance(cv, GroupKFold)
     assert len(list(cv_func)) == 2
 
 
