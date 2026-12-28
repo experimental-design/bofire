@@ -407,3 +407,24 @@ def test_outputs_add_valid_columns():
         experiments["valid_out1"] = _test_val
         with pytest.raises(ValueError):
             domain0.outputs.add_valid_columns(experiments)
+
+
+def test_aggregate_by_duplicates_numeric_labcodes():
+    domain = Domain.from_lists(
+        inputs=[ContinuousInput(key="x", bounds=(0, 1))],
+        outputs=[ContinuousOutput(key="y")],
+    )
+    experiments = pd.DataFrame(
+        {
+            "labcode": [10, 9, 11],
+            "x": [0.1, 0.1, 0.2],
+            "y": [1.0, 3.0, 5.0],
+            "valid_y": [1, 1, 1],
+        }
+    )
+
+    aggregated, duplicates = domain.aggregate_by_duplicates(experiments, prec=2)
+
+    assert duplicates == [[9, 10]]
+    assert aggregated.labcode.tolist() == ["11", "9-10"]
+    assert aggregated.y.tolist() == [5.0, 2.0]
