@@ -6,8 +6,11 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
+### Added
+- Python 3.15 is supported and tested in CI.
+
 ### Changed
-- The `optimization` and `all` extras require `linear_operator>=0.6.2`, which supports PyTorch 2.16; the temporary `torch<2.16` cap is removed.
+- The `optimization` and `all` extras require `botorch>=0.19.0`, which supports Python 3.15 and PyTorch 2.16 (through `linear_operator>=0.6.2`); the temporary `torch<2.16` cap is removed.
 
 ### Fixed
 - `FractionalFactorialStrategy` combines every run of the continuous design with every categorical and discrete combination, instead of repeating some runs and omitting others.

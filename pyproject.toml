@@ -21,13 +21,14 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "License :: OSI Approved :: BSD License",
     "Topic :: Scientific/Engineering",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Developers",
 ]
 readme = { file = "README.md", content-type = "text/markdown" }
-requires-python = ">=3.11.0, <3.15"
+requires-python = ">=3.11.0, <3.16"
 dependencies = [
     "pandas>=3.0.0",
     "pydantic>=2.5",
@@ -38,8 +39,7 @@ dependencies = [
 
 [project.optional-dependencies]
 optimization = [
-    "botorch[fully_bayesian]>=0.18.1",
-    "linear_operator>=0.6.2", # first release compatible with PyTorch 2.16
+    "botorch[fully_bayesian]>=0.19.0",
     "pounce-solver>=0.16,<1",
     "multiprocess",
     "plotly",
@@ -60,8 +60,7 @@ cheminfo = ["rdkit>=2023.3.2", "scikit-learn>=1.0.0", "mordredcommunity>=2.0.1"]
 tests = ["pytest", "pytest-cov", "papermill"]
 docs = ["jupyter", "jupyter-cache", "matplotlib", "seaborn"]
 all = [
-    "botorch[fully_bayesian]>=0.18.1",
-    "linear_operator>=0.6.2", # first release compatible with PyTorch 2.16
+    "botorch[fully_bayesian]>=0.19.0",
     "pounce-solver>=0.16,<1",
     "multiprocess",
     "plotly",
