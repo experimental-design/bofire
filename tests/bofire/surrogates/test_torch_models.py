@@ -516,6 +516,65 @@ def test_botorch_models_check_compatibility(output_scaler):
     out = Outputs(features=[ContinuousOutput(key="y"), ContinuousOutput(key="y2")])
     models._check_compability(inp, out)
 
+    # wider surrogate bounds and differing optimization-only fields are allowed
+    wide_inp = Inputs(
+        features=[
+            ContinuousInput(
+                key=f"x_{i + 1}",
+                bounds=(-2, 2),
+                stepsize=0.5,
+            )
+            for i in range(3)
+        ]
+        + [
+            CategoricalInput(
+                key="cat",
+                categories=["apple", "banana"],
+                allowed=[True, False],
+                descriptors=Descriptors(columns={"length": [1, 3], "width": [2, 4]}),
+            ),
+        ],
+    )
+    models._check_compability(wide_inp, out)
+
+    # narrower surrogate bounds fail with an error naming the key and difference
+    too_wide_inp = Inputs(
+        features=[
+            ContinuousInput(
+                key=f"x_{i + 1}",
+                bounds=(-10, 10),
+            )
+            for i in range(3)
+        ]
+        + [
+            CategoricalInput(
+                key="cat",
+                categories=["apple", "banana"],
+                descriptors=Descriptors(columns={"length": [1, 3], "width": [2, 4]}),
+            ),
+        ],
+    )
+    with pytest.raises(ValueError, match="x_1.*bounds differ"):
+        models._check_compability(too_wide_inp, out)
+
+
+def test_botorch_models_compatibilize_wider_surrogate_bounds():
+    out = Outputs(features=[ContinuousOutput(key="y")])
+    surrogate = data_models.SingleTaskGPSurrogate(
+        inputs=Inputs(features=[ContinuousInput(key="x", bounds=(0, 10))]),
+        outputs=out,
+    )
+    models = BotorchSurrogates(
+        data_model=data_models.BotorchSurrogates(surrogates=[surrogate])
+    )
+    experiments = pd.DataFrame({"x": [0.0, 2.0, 5.0, 10.0], "y": [1.0, 2.0, 3.0, 4.0]})
+    models.fit(experiments)
+    domain_inputs = Inputs(
+        features=[ContinuousInput(key="x", bounds=(0, 1), stepsize=0.25)]
+    )
+    combined = models.compatibilize(inputs=domain_inputs, outputs=out)
+    assert combined is models.surrogates[0].model
+
 
 def test_botorch_models_input_preprocessing_specs():
     data_model1 = data_models.SingleTaskGPSurrogate(
