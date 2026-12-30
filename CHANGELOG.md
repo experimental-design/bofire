@@ -13,6 +13,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 - The `optimization` and `all` extras require `botorch>=0.19.0`, which supports Python 3.15 and PyTorch 2.16 (through `linear_operator>=0.6.2`); the temporary `torch<2.16` cap is removed.
 
 ### Fixed
+- Restrict wheel package discovery to `bofire*` so `docs/`, `graphics/`, `music/`, and `tests/` are not installed into `site-packages/`.
 - `FractionalFactorialStrategy` combines every run of the continuous design with every categorical and discrete combination, instead of repeating some runs and omitting others.
 - `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).
 - `NChooseKConstraint` rejects negative `min_count` and `max_count` instead of silently accepting a constraint that no point can satisfy.
