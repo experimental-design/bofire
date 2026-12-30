@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from typing import Annotated, Dict, List, Tuple, Union
 
-from pydantic import AfterValidator, Field, PositiveInt
+from pydantic import AfterValidator, Field, FiniteFloat, PositiveInt
 
 from bofire.data_models.encodings.api import AnyCategoricalEncoding
 
@@ -123,7 +123,7 @@ Descriptors = Annotated[
 ]
 
 Bounds = Annotated[
-    Union[List[float], Tuple[float, float]],
+    Union[List[FiniteFloat], Tuple[FiniteFloat, FiniteFloat]],
     Field(min_length=2, max_length=2),
     AfterValidator(validate_monotonically_increasing),
 ]

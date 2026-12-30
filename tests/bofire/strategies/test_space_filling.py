@@ -1,5 +1,7 @@
+import numpy as np
 import pytest
-from pandas import concat
+from pandas import DataFrame, concat
+from pandas.testing import assert_frame_equal
 
 import bofire.data_models.strategies.api as data_models
 import bofire.strategies.api as strategies
@@ -87,3 +89,49 @@ def test_ask_pending_candidates():
         ignore_index=True,
     ).drop_duplicates()
     assert len(all_samples) == 3
+
+
+def test_ask_repeated_calls_advance_seed():
+    domain = Domain.from_lists(
+        inputs=[
+            ContinuousInput(key="x1", bounds=(0, 1)),
+            ContinuousInput(key="x2", bounds=(0, 1)),
+        ],
+        constraints=[
+            LinearEqualityConstraint(
+                features=["x1", "x2"],
+                coefficients=[1, 1],
+                rhs=1,
+            )
+        ],
+    )
+    existing = DataFrame({"x1": [0.5, 0.0], "x2": [0.5, 1.0]})
+    data_model = data_models.DoEStrategy(
+        domain=domain,
+        criterion=SpaceFillingCriterion(),
+        return_fixed_candidates=False,
+        seed=0,
+    )
+    strategy = strategies.DoEStrategy(data_model=data_model)
+    strategy.set_candidates(existing)
+
+    calls_1 = [strategy.ask(candidate_count=1) for _ in range(6)]
+    unique_1 = {
+        tuple(np.round(df.iloc[0][["x1", "x2"]].to_numpy(dtype=float), 6))
+        for df in calls_1
+    }
+    assert len(unique_1) > 1
+
+    # A second strategy with the same seed reproduces the same sequence of draws.
+    replay = strategies.DoEStrategy(data_model=data_model)
+    replay.set_candidates(existing)
+    for expected in calls_1[:2]:
+        assert_frame_equal(replay.ask(candidate_count=1), expected)
+
+    batches = [strategy.ask(candidate_count=10) for _ in range(2)]
+    unique_10 = {
+        tuple(np.round(row, 6))
+        for batch in batches
+        for row in batch[["x1", "x2"]].to_numpy(dtype=float)
+    }
+    assert len(unique_10) > 10

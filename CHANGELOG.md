@@ -6,14 +6,19 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 
 ## [Unreleased]
 
+### Added
+- Python 3.15 is supported and tested in CI.
+
 ### Changed
-- The `optimization` and `all` extras require `linear_operator>=0.6.2`, which supports PyTorch 2.16; the temporary `torch<2.16` cap is removed.
 - The Tests workflow reports slow tests and prints a traceback when a test phase runs for 15 minutes. Manual runs can pass pytest arguments to the latest BoTorch job (#867).
+- The `optimization` and `all` extras require `botorch>=0.19.0`, which supports Python 3.15 and PyTorch 2.16 (through `linear_operator>=0.6.2`); the temporary `torch<2.16` cap is removed.
 
 ### Fixed
+- `FractionalFactorialStrategy` combines every run of the continuous design with every categorical and discrete combination, instead of repeating some runs and omitting others.
 - `EntingStrategy` now retains all pending and earlier batch fantasy observations when generating candidates, instead of discarding earlier fantasies on each refit (#890).
 - `NChooseKConstraint` rejects negative `min_count` and `max_count` instead of silently accepting a constraint that no point can satisfy.
 - `NChooseKConstraint` validation explains the supported continuous input bounds and when to set `allow_zero=True`.
+- `predict` on BoTorch-based surrogates such as `SingleTaskGPSurrogate` and `RandomForestSurrogate` no longer computes the posterior twice, making it up to about twice as fast with unchanged results.
 
 ## [0.6.0] - 2026-12-02 - BREAKING
 
