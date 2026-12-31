@@ -7,12 +7,17 @@ on:
     branches:
       - main
   workflow_dispatch:
-    inputs: {}
+    inputs:
+      pytest_args:
+        description: >-
+          Extra pytest arguments for the latest BoTorch job. Use quotes to group
+          values with spaces, for example -k "convergence and not slow".
+        required: false
+        type: string
 
 concurrency:
-  # Cancel only on same PR number
-  group: ${{ github.workflow }}-pr-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   testing_data_models:
@@ -35,7 +40,7 @@ jobs:
         run: uv pip install "." pytest
 
       - name: Run data model tests
-        run: pytest tests/bofire/data_models
+        run: pytest -vv --durations=20 -o faulthandler_timeout=900 tests/bofire/data_models
 
   testing_optimization_only:
     runs-on: ubuntu-latest
@@ -59,7 +64,9 @@ jobs:
           uv pip install ".[optimization,tests]"
 
       - name: Run tests
-        run: pytest tests/bofire/strategies -ra --cov=bofire --cov-report term-missing tests
+        run: >-
+          pytest -vv --durations=20 -o faulthandler_timeout=900
+          tests/bofire/strategies -ra --cov=bofire --cov-report term-missing tests
 
   testing:
     runs-on: ubuntu-latest
@@ -83,7 +90,7 @@ jobs:
           uv pip install ".[optimization,tests,cheminfo,entmoot,llm]"
 
       - name: Run tests
-        run: pytest -ra --cov=bofire --cov-report term-missing tests
+        run: pytest -vv --durations=20 -o faulthandler_timeout=900 -ra --cov=bofire --cov-report term-missing tests
 
       - name: Run pip freeze
         run: uv pip freeze
@@ -115,7 +122,7 @@ jobs:
 
       - name: Run DoE tests
         shell: bash -l {0}
-        run: pytest -ra tests/bofire/strategies/test_doe.py tests/bofire/strategies/doe
+        run: pytest -vv --durations=20 -o faulthandler_timeout=900 -ra tests/bofire/strategies/test_doe.py tests/bofire/strategies/doe
 
   testing_against_latest_botorch:
     runs-on: ubuntu-latest
@@ -142,7 +149,26 @@ jobs:
           uv pip install ".[optimization,tests,cheminfo,entmoot,llm]"
 
       - name: Run tests
-        run: pytest -ra --cov=bofire --cov-report term-missing tests
+        env:
+          BOFIRE_PYTEST_ARGS: ${{ github.event_name == 'workflow_dispatch' && inputs.pytest_args || '' }}
+        run: |
+          python - <<'PY'
+          import os
+          import shlex
+
+          import pytest
+
+          try:
+              extra_args = shlex.split(os.environ["BOFIRE_PYTEST_ARGS"])
+          except ValueError as error:
+              raise SystemExit(f"Invalid pytest_args ({error})") from None
+
+          raise SystemExit(pytest.main([
+              "-vv", "--durations=20", "-o", "faulthandler_timeout=900",
+              "-ra", "--cov=bofire", "--cov-report", "term-missing", "tests",
+              *extra_args,
+          ]))
+          PY
 
       - name: Run pip freeze
         run: uv pip freeze
