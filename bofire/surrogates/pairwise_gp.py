@@ -60,6 +60,9 @@ class PairwiseGPSurrogate(BotorchSurrogate, PairwiseTrainableSurrogate):
                 active_dims=list(range(n_dim)),
                 features_to_idx_mapper=self.get_feature_indices,
                 inputs=self.inputs,
+                input_transform=input_transform,
+                train_X=datapoints,
+                input_preprocessing_specs=self.input_preprocessing_specs,
             ),
             input_transform=input_transform,
         )

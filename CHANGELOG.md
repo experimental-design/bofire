@@ -10,6 +10,7 @@ and this project adheres to [Pragmatic Versioning](https://github.com/experiment
 - Python 3.15 is supported and tested in CI.
 
 ### Changed
+- `SphericalLinearKernel` derives default bounds from continuous inputs and scales them with the surrogate. Use a mapping keyed by feature to override individual bounds. Existing explicit pairs and lists keep their kernel-space meaning. `WedgeKernel` requires explicit pair or list bounds on a `SphericalLinearKernel` base kernel.
 - The `optimization` and `all` extras require `botorch>=0.19.0`, which supports Python 3.15 and PyTorch 2.16 (through `linear_operator>=0.6.2`); the temporary `torch<2.16` cap is removed.
 
 ### Fixed

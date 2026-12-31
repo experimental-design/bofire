@@ -968,6 +968,82 @@ def test_gp_with_spherical_kernel(kernel):
     assert preds.shape == (5, 2)
 
 
+@pytest.mark.parametrize("scaler", [None, NormalizeScaler(), StandardizeScaler()])
+def test_spherical_kernel_uses_domain_bounds_in_kernel_space(scaler):
+    inputs = Inputs(
+        features=[
+            ContinuousInput(key="z", bounds=(-6, 14)),
+            ContinuousInput(key="a", bounds=(-1, 1)),
+            ContinuousInput(key="b", bounds=(10, 20)),
+        ]
+    )
+    experiments = pd.DataFrame(
+        {
+            "a": [-0.5, -0.25, 0, 0.25, 0.5],
+            "b": [11, 14, 15, 16, 19],
+            "z": [-5, 3, 4, 5, 13],
+            "y": [0, 1, 1, 2, 4],
+        }
+    )
+    spec = SingleTaskGPSurrogate(
+        inputs=inputs,
+        outputs=Outputs(features=[ContinuousOutput(key="y")]),
+        kernel=ScaleKernel(
+            base_kernel=SphericalLinearKernel(features=["z", "b"]),
+        ),
+        scaler=scaler,
+    )
+    surrogate = surrogates.map(spec)
+    surrogate.fit(experiments)
+
+    kernel = surrogate.model.covar_module.base_kernel
+    assert kernel.active_dims.tolist() == [1, 2]
+    expected = np.array([[10, -6], [20, 14]], dtype=float)
+    if isinstance(scaler, NormalizeScaler):
+        expected = np.array([[0, 0], [1, 1]])
+    elif isinstance(scaler, StandardizeScaler):
+        active_columns = experiments[["b", "z"]]
+        expected = (
+            expected - active_columns.mean().to_numpy()
+        ) / active_columns.std().to_numpy()
+    torch.testing.assert_close(kernel._mins, kernel._mins.new_tensor(expected[0]))
+    torch.testing.assert_close(kernel._maxs, kernel._maxs.new_tensor(expected[1]))
+
+
+@pytest.mark.parametrize("bounds", [None, {"a": (-1, 1)}])
+def test_spherical_kernel_after_filtering_source_features(bounds):
+    inputs = Inputs(
+        features=[
+            ContinuousInput(key="a", bounds=(10, 20)),
+            ContinuousInput(key="b", bounds=(30, 40)),
+            ContinuousInput(key="c", bounds=(50, 60)),
+        ]
+    )
+    experiments = pd.DataFrame(
+        {"a": [12, 13, 18], "b": [32, 36, 38], "c": [51, 54, 57], "y": [1, 0, 2]}
+    )
+    spec = SingleTaskGPSurrogate(
+        inputs=inputs,
+        outputs=Outputs(features=[ContinuousOutput(key="y")]),
+        engineered_features=EngineeredFeatures(
+            features=[SumFeature(key="ab", features=["a", "b"], keep_features=False)]
+        ),
+        kernel=SphericalLinearKernel(bounds=bounds),
+        scaler=None,
+    )
+    surrogate = surrogates.map(spec)
+    if bounds is not None:
+        with pytest.raises(
+            ValueError, match="Bounds feature 'a' must be an active scalar input"
+        ):
+            surrogate.fit(experiments)
+        return
+    surrogate.fit(experiments)
+    kernel = surrogate.model.covar_module
+    torch.testing.assert_close(kernel._mins, kernel._mins.new_tensor([50, 0]))
+    torch.testing.assert_close(kernel._maxs, kernel._maxs.new_tensor([60, 1]))
+
+
 # --- Regression tests for issue #762: noise_prior / noise_constraint registration ---
 # Before the fix, ``surrogate.likelihood.noise_covar.noise_prior = ...`` attribute
 # assignment after model construction did not update gpytorch's ``_priors`` registry,
